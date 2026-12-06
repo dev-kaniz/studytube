@@ -31,7 +31,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "A valid YouTube video ID is required." }, { status: 400 });
     }
 
-    const { data: existing, error: lookupError } = await (supabase.from("videos") as any)
+    const { data: existing, error: lookupError } = await supabase.from("videos")
       .select("id,title,description,thumbnail_url")
       .eq("user_id", user.id)
       .eq("youtube_video_id", youtubeVideoId)
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     const existingVideoId = (existing as unknown as { id?: string } | null)?.id;
     let videoId: string | undefined = existingVideoId;
     if (!videoId) {
-      const { data: inserted, error: insertError } = await (supabase.from("videos") as any).insert({
+      const { data: inserted, error: insertError } = await supabase.from("videos").insert({
         user_id: user.id,
         youtube_video_id: youtubeVideoId,
         title: body.title?.slice(0, 500) || "YouTube video",
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     const watchedSeconds = boundedInteger(body.watchedSeconds, 0, 86400);
     const completed = body.completed === true || (durationSeconds !== null && durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95);
 
-    const { error: historyError } = await (supabase.from("watch_history") as any).upsert({
+    const { error: historyError } = await supabase.from("watch_history").upsert({
       user_id: user.id,
       video_id: videoId,
       position_seconds: positionSeconds,
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
       watched_seconds: watchedSeconds,
       completed,
       last_watched_at: new Date().toISOString(),
-      ...(completed ? { completed_at: new Date().toISOString() } : {})
+      completed_at: completed ? new Date().toISOString() : null
     }, { onConflict: "user_id,video_id" });
     if (historyError) throw historyError;
 
@@ -85,11 +85,11 @@ export async function GET(request: NextRequest) {
     const youtubeVideoId = request.nextUrl.searchParams.get("videoId") ?? "";
     if (!/^[A-Za-z0-9_-]{11}$/.test(youtubeVideoId)) return NextResponse.json({ error: "A valid video ID is required." }, { status: 400 });
 
-    const { data: video, error: videoError } = await (supabase.from("videos") as any).select("id")
+    const { data: video, error: videoError } = await supabase.from("videos").select("id")
       .eq("user_id", user.id).eq("youtube_video_id", youtubeVideoId).maybeSingle();
     if (videoError) throw videoError;
     if (video) {
-      const { data: history, error } = await (supabase.from("watch_history") as any).select("position_seconds,duration_seconds,watched_seconds,completed")
+      const { data: history, error } = await supabase.from("watch_history").select("position_seconds,duration_seconds,watched_seconds,completed")
         .eq("user_id", user.id).eq("video_id", video.id).maybeSingle();
       if (error) throw error;
       return NextResponse.json({ progress: history });
