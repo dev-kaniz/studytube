@@ -161,6 +161,7 @@ export default function StudyToolsPage() {
 
   return <main className="grid-bg min-h-screen px-4 py-7 text-white sm:px-6"><div className="mx-auto max-w-7xl">
     <a href="/dashboard" className="mb-6 inline-flex text-sm text-slate-400 hover:text-white">← Back to dashboard</a>
+    <a href="/focus" className="mb-6 ml-4 inline-flex items-center gap-2 rounded-xl border border-violet-400/20 bg-violet-500/10 px-4 py-2 text-sm font-semibold text-violet-200 hover:bg-violet-500/20"><span aria-hidden="true">✦</span> Open Focus Lab</a>
     <div className="mb-7"><p className="text-xs font-semibold uppercase tracking-[.2em] text-violet-300">YOUR STUDY WORKSPACE</p><h1 className="mt-2 text-3xl font-bold sm:text-4xl">Study <span className="gradient-text">Tools</span></h1><p className="mt-2 text-sm text-slate-400">Keep your learning organized and track your progress.</p></div>
     <div className="mb-6 flex gap-2 overflow-x-auto pb-2">{tabs.map(item => {const Icon=item.icon;return <button key={item.id} onClick={()=>setTab(item.id)} className={"inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-xs font-semibold "+(tab===item.id?"bg-violet-500 text-white":"border border-white/10 bg-white/[.03] text-slate-400 hover:text-white")}><Icon size={15}/>{item.label}</button>;})}</div>
     {loading ? <div className="glass rounded-2xl p-16 text-center text-slate-400"><LoaderCircle className="mx-auto animate-spin" size={22}/></div> :
