@@ -70,13 +70,6 @@ export async function POST(request: NextRequest) {
     }, { onConflict: "user_id,video_id" });
     if (historyError) throw historyError;
 
-    const { error: libraryError } = await ((supabase.from("library_items") as any) as any).update({
-      position_seconds: completed ? 0 : positionSeconds,
-      duration_seconds: durationSeconds,
-      status: completed ? "completed" : positionSeconds > 0 ? "in_progress" : "unwatched"
-    }).eq("user_id", user.id).eq("youtube_id", youtubeVideoId);
-    if (libraryError && libraryError.code !== "PGRST116") throw libraryError;
-
     return NextResponse.json({ success: true, videoId, positionSeconds, completed });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not save playback progress.";
@@ -101,15 +94,7 @@ export async function GET(request: NextRequest) {
       if (error) throw error;
       return NextResponse.json({ progress: history });
     }
-    const { data: library, error: libraryError } = await (supabase.from("library_items") as any).select("position_seconds,duration_seconds,status")
-      .eq("user_id", user.id).eq("youtube_id", youtubeVideoId).maybeSingle();
-    if (libraryError) throw libraryError;
-    return NextResponse.json({ progress: library ? {
-      position_seconds: library.position_seconds,
-      duration_seconds: library.duration_seconds,
-      watched_seconds: 0,
-      completed: library.status === "completed"
-    } : null });
+    return NextResponse.json({ progress: null });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not load playback progress.";
     return NextResponse.json({ error: message }, { status: 500 });
