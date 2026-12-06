@@ -60,7 +60,7 @@ export default function ProfileSettingsPage() {
         display_name: data?.display_name || String(user.user_metadata.display_name ?? user.email?.split("@")[0] ?? ""),
         avatar_url: data?.avatar_url ?? null,
         locale: data?.locale ?? "en",
-        theme: data?.theme ?? "dark",
+        theme: data?.theme === "light" || data?.theme === "system" ? data.theme : "dark",
         timezone: data?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
         daily_goal_minutes: data?.daily_goal_minutes ?? 60
       });
