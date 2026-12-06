@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, Check, ExternalLink, Maximize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, Gauge, LoaderCircle } from "lucide-react";
@@ -35,6 +35,7 @@ type YTPlayer = {
   setPlaybackRate(rate: number): void;
   getPlaybackRate(): number;
   setVolume(volume: number): void;
+  getVolume(): number;
   mute(): void;
   unMute(): void;
   isMuted(): boolean;
@@ -52,6 +53,11 @@ export default function WatchPage() {
   const router = useRouter();
   const videoId = typeof params.id === "string" ? params.id : "";
   const playerRef = useRef<YTPlayer | null>(null);
+  const playerSurfaceRef = useRef<HTMLDivElement | null>(null);
+  const gestureStartRef = useRef<{ x: number; y: number; position: number; volume: number; brightness: number } | null>(null);
+  const lastTapRef = useRef<number | null>(null);
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gestureTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const watchedRef = useRef(0);
   const lastPositionRef = useRef(0);
@@ -59,6 +65,9 @@ export default function WatchPage() {
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(85);
+  const [brightness, setBrightness] = useState(100);
+  const [gestureLabel, setGestureLabel] = useState("");
   const [rate, setRate] = useState(1);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -268,8 +277,58 @@ export default function WatchPage() {
   }, [ready, playing, muted, position, duration]);
 
   function fullscreen() {
-    const frame = playerRef.current?.getIframe();
-    if (frame?.requestFullscreen) void frame.requestFullscreen();
+    const surface = playerSurfaceRef.current;
+    if (surface?.requestFullscreen) void surface.requestFullscreen();
+  }
+
+  function showGesture(message: string) {
+    setGestureLabel(message);
+    if (gestureTimerRef.current) clearTimeout(gestureTimerRef.current);
+    gestureTimerRef.current = setTimeout(() => setGestureLabel(""), 850);
+  }
+
+  function onTouchStart(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "touch") return;
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    const player = playerRef.current;
+    gestureStartRef.current = { x: event.clientX, y: event.clientY, position: player?.getCurrentTime() ?? position, volume: player?.getVolume() ?? volume, brightness };
+  }
+
+  function onTouchMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = gestureStartRef.current;
+    if (!start || event.pointerType !== "touch") return;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 18) {
+      const next = Math.max(0, Math.min(duration || 86400, start.position + (dx / Math.max(1, rect.width)) * Math.max(duration, 60)));
+      playerRef.current?.seekTo(next, true); setPosition(next); showGesture("Seek · " + formatTime(next));
+    } else if (Math.abs(dy) > 18) {
+      const change = (-dy / Math.max(1, rect.height)) * 100;
+      if (start.x - rect.left < rect.width / 2) {
+        const next = Math.max(20, Math.min(100, start.brightness + change)); setBrightness(next); showGesture("Brightness · " + Math.round(next) + "%");
+      } else {
+        const next = Math.max(0, Math.min(100, start.volume + change)); playerRef.current?.setVolume(next); setVolume(next);
+        if (next > 0 && muted) { playerRef.current?.unMute(); setMuted(false); }
+        showGesture("Volume · " + Math.round(next) + "%");
+      }
+    }
+  }
+
+  function onTouchEnd(event: ReactPointerEvent<HTMLDivElement>) {
+    const start = gestureStartRef.current; gestureStartRef.current = null;
+    if (!start || event.pointerType !== "touch") return;
+    const dx = event.clientX - start.x, dy = event.clientY - start.y;
+    if (Math.abs(dx) > 18 || Math.abs(dy) > 18) return;
+    if (lastTapRef.current !== null && Date.now() - lastTapRef.current < 280) {
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+      const rect = event.currentTarget.getBoundingClientRect();
+      const direction = event.clientX - rect.left < rect.width / 2 ? -10 : 10;
+      seek(direction); showGesture(direction < 0 ? "−10 seconds" : "+10 seconds"); lastTapRef.current = null;
+    } else {
+      lastTapRef.current = Date.now();
+      tapTimerRef.current = setTimeout(() => { togglePlay(); lastTapRef.current = null; }, 280);
+    }
   }
 
   const percent = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
@@ -280,8 +339,11 @@ export default function WatchPage() {
         <div className="mb-5 flex items-center justify-between"><Link href="/dashboard" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft size={17}/> Back to StudyTube</Link><a href={"https://www.youtube.com/watch?v=" + videoId} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-xs text-slate-500 hover:text-white">YouTube <ExternalLink size={14}/></a></div>
         <div className="mb-4"><p className="text-xs font-semibold uppercase tracking-[.2em] text-violet-300">FOCUS PLAYER</p><h1 className="mt-2 line-clamp-2 text-xl font-bold sm:text-2xl">{info.title}</h1>{info.channelTitle && <p className="mt-1 text-xs text-slate-500">{info.channelTitle}</p>}</div>
         <section className="glass overflow-hidden rounded-3xl p-2 sm:p-3">
-          <div className="relative aspect-video overflow-hidden rounded-2xl bg-black">
+          <div ref={playerSurfaceRef} className="relative aspect-video overflow-hidden rounded-2xl bg-black">
             <div id="studytube-youtube-player" className="absolute inset-0 h-full w-full"/>
+            {ready && !error && <div aria-label="Touch player gestures" onPointerDown={onTouchStart} onPointerMove={onTouchMove} onPointerUp={onTouchEnd} onPointerCancel={() => { gestureStartRef.current = null; }} onContextMenu={event => event.preventDefault()} className="absolute inset-0 z-10 touch-none select-none"/>}
+            {ready && brightness < 100 && <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-20 bg-black" style={{opacity:(100-brightness)/100}}/>}
+            {gestureLabel && <div className="pointer-events-none absolute inset-0 z-30 grid place-items-center"><span className="rounded-2xl border border-white/10 bg-black/75 px-5 py-3 text-sm font-semibold text-white shadow-2xl backdrop-blur">{gestureLabel}</span></div>}
             {(!ready || loading) && <div className="absolute inset-0 z-10 grid place-items-center bg-[#050509]"><LoaderCircle className="animate-spin text-violet-300" size={30}/></div>}
             {error && <div className="absolute inset-0 z-20 grid place-items-center bg-[#08080e] p-6 text-center"><p className="max-w-md text-sm text-rose-300">{error}</p></div>}
           </div>
@@ -291,7 +353,8 @@ export default function WatchPage() {
               <div className="flex items-center gap-2"><button onClick={togglePlay} disabled={!ready} aria-label={playing ? "Pause" : "Play"} className="grid h-11 w-11 place-items-center rounded-xl bg-violet-500 text-white hover:bg-violet-400 disabled:opacity-40">{playing ? <Pause size={19} fill="currentColor"/> : <Play size={19} fill="currentColor"/>}</button><button onClick={() => seek(-10)} disabled={!ready} aria-label="Back 10 seconds" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><RotateCcw size={17}/></button><button onClick={() => seek(10)} disabled={!ready} aria-label="Forward 10 seconds" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><RotateCw size={17}/></button><button onClick={toggleMute} disabled={!ready} aria-label={muted ? "Unmute" : "Mute"} className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40">{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button></div>
               <div className="flex items-center gap-2"><Gauge size={16} className="text-slate-500"/><label htmlFor="playback-rate" className="sr-only">Playback speed</label><select id="playback-rate" value={rate} onChange={event => changeRate(Number(event.target.value))} disabled={!ready} className="rounded-xl border border-white/10 bg-[#151520] px-3 py-3 text-xs text-slate-200">{rates.map(value => <option key={value} value={value}>{value}x</option>)}</select><button onClick={fullscreen} disabled={!ready} aria-label="Fullscreen" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><Maximize size={17}/></button></div>
             </div>
-            <div className="mt-4 flex items-center justify-between border-t border-white/5 pt-3 text-xs text-slate-500"><span>{saving ? "Saving progress…" : "Progress saves automatically"}</span><span className="inline-flex items-center gap-1">{ready && <Check size={13} className="text-emerald-400"/>}Resume enabled</span></div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3 text-xs text-slate-500"><span>{saving ? "Saving progress…" : "Progress saves automatically"}</span><span className="inline-flex items-center gap-1">{ready && <Check size={13} className="text-emerald-400"/>}Resume enabled</span></div>
+            <div className="mt-3 rounded-xl border border-white/5 bg-white/[.025] px-3 py-3"><p className="text-xs font-semibold text-slate-300">Touch controls</p><p className="mt-1 text-xs leading-5 text-slate-500">Double-tap left/right: −10s / +10s · Swipe horizontally: seek · Swipe up/down on left: brightness · Swipe up/down on right: volume · Tap: play/pause</p></div>
           </div>
         </section>
         {info.description && <section className="glass mt-5 rounded-2xl p-5"><h2 className="text-sm font-semibold">About this lesson</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-400">{info.description}</p></section>}
