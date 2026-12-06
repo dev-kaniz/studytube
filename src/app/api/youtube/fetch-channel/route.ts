@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
 
     const channel = await resolveYouTubeChannel(input);
     const thumbnail = channel.snippet.thumbnails?.high?.url ?? channel.snippet.thumbnails?.medium?.url ?? channel.snippet.thumbnails?.default?.url ?? "";
-    const { data: savedChannel, error: channelError } = await supabase.from("channels").upsert({
+    const { data: savedChannel, error: channelError } = await (supabase.from("channels") as any).upsert({
       user_id: user.id,
       youtube_channel_id: channel.id,
       title: channel.snippet.title,
@@ -36,6 +36,11 @@ export async function POST(request: NextRequest) {
       ? await getChannelVideos(channel.contentDetails.relatedPlaylists.uploads, 50)
       : [];
     if (videos.length) {
+      const ids = videos.map(video => video.id);
+      const { data: existingRows, error: existingError } = await supabase.from("videos")
+        .select("youtube_video_id,is_saved").eq("user_id",user.id).in("youtube_video_id",ids);
+      if (existingError) throw existingError;
+      const savedFlags = new Map((existingRows ?? []).map(row => [row.youtube_video_id,row.is_saved]));
       const rows = videos.map(video => ({
         user_id: user.id,
         channel_id: savedChannel.id,
@@ -49,7 +54,8 @@ export async function POST(request: NextRequest) {
         view_count: numberOrNull(video.statistics?.viewCount),
         like_count: numberOrNull(video.statistics?.likeCount),
         comment_count: numberOrNull(video.statistics?.commentCount),
-        tags: video.snippet.tags ?? []
+        tags: video.snippet.tags ?? [],
+        is_saved: savedFlags.get(video.id) ?? false
       }));
       const { error: videosError } = await supabase.from("videos").upsert(rows, { onConflict: "user_id,youtube_video_id" });
       if (videosError) throw videosError;
