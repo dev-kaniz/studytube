@@ -57,7 +57,7 @@ export function classifyVideo(video: YouTubeVideo): "video" | "short" | "live" |
   if (broadcast === "upcoming") return "upcoming";
   if (video.liveStreamingDetails?.actualStartTime) return "past_live";
   const duration = parseIsoDuration(video.contentDetails?.duration);
-  return duration !== null && duration <= 60 ? "short" : "video";
+  return duration !== null && duration <= 180 ? "short" : "video";
 }
 
 async function youtubeGet<T>(resource: string, params: Record<string, string>, revalidate = 900): Promise<T> {
