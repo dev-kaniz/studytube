@@ -2,7 +2,7 @@
   "name": "studytube",
   "version": "1.0.0",
   "private": true,
-  "engines": { "node": ">=22" },
+  "engines": { "node": "22.x" },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
