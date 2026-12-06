@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { channelResponseError, getChannelVideos, resolveYouTubeChannel, classifyVideo } from "@/lib/youtube/api";
+import { channelResponseError, getChannelVideos, getChannelPlaylists, resolveYouTubeChannel, classifyVideo } from "@/lib/youtube/api";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -60,7 +60,21 @@ export async function POST(request: NextRequest) {
       const { error: videosError } = await supabase.from("videos").upsert(rows, { onConflict: "user_id,youtube_video_id" });
       if (videosError) throw videosError;
     }
-    return NextResponse.json({ channel: savedChannel, syncedVideos: videos.length });
+    const channelPlaylists = await getChannelPlaylists(channel.id, 50);
+    if (channelPlaylists.length) {
+      const playlistRows = channelPlaylists.map(playlist => ({
+        user_id: user.id,
+        channel_id: savedChannel.id,
+        youtube_playlist_id: playlist.id,
+        title: playlist.snippet.title,
+        description: playlist.snippet.description ?? "",
+        thumbnail_url: playlist.snippet.thumbnails?.high?.url ?? playlist.snippet.thumbnails?.medium?.url ?? playlist.snippet.thumbnails?.default?.url ?? "",
+        item_count: playlist.contentDetails?.itemCount ?? 0
+      }));
+      const { error: playlistsError } = await supabase.from("playlists").upsert(playlistRows, { onConflict: "user_id,youtube_playlist_id" });
+      if (playlistsError) throw playlistsError;
+    }
+    return NextResponse.json({ channel: savedChannel, syncedVideos: videos.length, syncedPlaylists: channelPlaylists.length });
   } catch (error) {
     return channelResponseError(error);
   }
