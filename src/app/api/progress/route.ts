@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
     const completed = body.completed === true || (durationSeconds !== null && durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95);
     const now = new Date();
     const requestedDate = body.sessionDate?.trim() ?? "";
-    const validRequestedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate)
+    const validRequestedDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
       && new Date(requestedDate + "T00:00:00.000Z").toISOString().slice(0, 10) === requestedDate;
     let sessionDate: string;
     if (validRequestedDate) {
