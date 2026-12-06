@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     const watchedSeconds = boundedInteger(body.watchedSeconds, 0, 86400);
     const completed = body.completed === true || (durationSeconds !== null && durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95);
 
-    const { error: historyError } = await supabase.from("watch_history").upsert({
+    const { error: historyError } = await (supabase.from("watch_history") as any).upsert({
       user_id: user.id,
       video_id: videoId,
       position_seconds: positionSeconds,
@@ -96,7 +96,7 @@ export async function GET(request: NextRequest) {
       .eq("user_id", user.id).eq("youtube_video_id", youtubeVideoId).maybeSingle();
     if (videoError) throw videoError;
     if (video) {
-      const { data: history, error } = await supabase.from("watch_history").select("position_seconds,duration_seconds,watched_seconds,completed")
+      const { data: history, error } = await (supabase.from("watch_history") as any).select("position_seconds,duration_seconds,watched_seconds,completed")
         .eq("user_id", user.id).eq("video_id", video.id).maybeSingle();
       if (error) throw error;
       return NextResponse.json({ progress: history });
