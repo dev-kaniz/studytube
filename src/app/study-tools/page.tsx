@@ -11,6 +11,7 @@ type NoteItem = { id: string; video_id: string; content: string; timestamp_secon
 type BookmarkItem = { id: string; video_id: string; timestamp_seconds: number | null; label: string; created_at: string };
 type HistoryItem = { id: string; video_id: string; position_seconds: number; duration_seconds: number | null; watched_seconds: number; completed: boolean; last_watched_at: string };
 type GoalItem = { id: string; goal_date: string; target_minutes: number; completed_minutes: number };
+type StudySessionItem = { session_date: string; watched_seconds: number };
 type Tab = "overview" | "notes" | "bookmarks" | "history" | "goals";
 
 const tabs: { id: Tab; label: string; icon: typeof BookOpen }[] = [
@@ -41,6 +42,7 @@ export default function StudyToolsPage() {
   const [bookmarks, setBookmarks] = useState<BookmarkItem[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
   const [goals, setGoals] = useState<GoalItem[]>([]);
+  const [studySessions, setStudySessions] = useState<StudySessionItem[]>([]);
   const [selectedVideo, setSelectedVideo] = useState("");
   const [noteText, setNoteText] = useState("");
   const [noteTime, setNoteTime] = useState("");
@@ -54,19 +56,23 @@ export default function StudyToolsPage() {
     const supabase = createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) { router.replace("/login"); return; }
-    const [v, n, b, h, g] = await Promise.all([
+    const weekStart = new Date();
+    weekStart.setDate(weekStart.getDate() - 6);
+    const [v, n, b, h, g, ss] = await Promise.all([
       supabase.from("videos").select("id,youtube_video_id,title,thumbnail_url,duration_seconds").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("notes").select("id,video_id,content,timestamp_seconds,is_pinned,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("bookmarks").select("id,video_id,timestamp_seconds,label,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("watch_history").select("id,video_id,position_seconds,duration_seconds,watched_seconds,completed,last_watched_at").eq("user_id", user.id).order("last_watched_at", { ascending: false }).limit(100),
-      supabase.from("study_goals").select("id,goal_date,target_minutes,completed_minutes").eq("user_id", user.id).order("goal_date", { ascending: false }).limit(30)
+      supabase.from("study_goals").select("id,goal_date,target_minutes,completed_minutes").eq("user_id", user.id).order("goal_date", { ascending: false }).limit(30),
+      supabase.from("study_sessions").select("session_date,watched_seconds").eq("user_id", user.id).gte("session_date", dayKey(weekStart)).order("session_date", { ascending: false }).limit(1000)
     ]);
-    for (const result of [v, n, b, h, g]) if (result.error) throw result.error;
+    for (const result of [v, n, b, h, g, ss]) if (result.error) throw result.error;
     setVideos(v.data ?? []);
     setNotes(n.data ?? []);
     setBookmarks(b.data ?? []);
     setHistory(h.data ?? []);
     setGoals(g.data ?? []);
+    setStudySessions(ss.data ?? []);
     const todayGoal = (g.data ?? []).find(item => item.goal_date === dayKey());
     if (todayGoal) setGoalMinutes(String(todayGoal.target_minutes));
     setSelectedVideo(current => current || v.data?.[0]?.id || "");
@@ -80,11 +86,7 @@ export default function StudyToolsPage() {
   const totalWatchedMinutes = Math.round(history.reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
   const completedCount = history.filter(item => item.completed).length;
   const todayGoal = goals.find(goal => goal.goal_date === dayKey());
-  const weeklyMinutes = useMemo(() => {
-    const since = new Date();
-    since.setDate(since.getDate() - 6);
-    return history.filter(item => new Date(item.last_watched_at) >= since).reduce((sum, item) => sum + item.watched_seconds, 0) / 60;
-  }, [history]);
+  const weeklyMinutes = useMemo(() => studySessions.reduce((sum, item) => sum + item.watched_seconds, 0) / 60, [studySessions]);
 
   async function addNote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -134,9 +136,13 @@ export default function StudyToolsPage() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("Please sign in again.");
+      const { data: todaySessions, error: sessionsError } = await supabase.from("study_sessions")
+        .select("watched_seconds").eq("user_id", user.id).eq("session_date", dayKey());
+      if (sessionsError) throw sessionsError;
+      const completedMinutes = Math.floor((todaySessions ?? []).reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
       const { error } = await supabase.from("study_goals").upsert({
         user_id: user.id, goal_date: dayKey(), target_minutes: target,
-        completed_minutes: todayGoal?.completed_minutes ?? 0
+        completed_minutes: completedMinutes
       }, { onConflict: "user_id,goal_date" });
       if (error) throw error;
       await load(); toast.success("Today's study goal saved.");
