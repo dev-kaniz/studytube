@@ -177,6 +177,14 @@ export default function WatchPage() {
                 void saveRef.current();
               }, 15000);
             } else if (event.data !== states.PLAYING && saveTimerRef.current !== null) {
+              const activePlayer = playerRef.current;
+              if (activePlayer) {
+                const current = activePlayer.getCurrentTime();
+                const delta = Math.max(0, Math.min(15, current - lastPositionRef.current));
+                watchedRef.current += Math.floor(delta);
+                lastPositionRef.current = current;
+                setPosition(current);
+              }
               clearInterval(saveTimerRef.current);
               saveTimerRef.current = null;
               void saveRef.current();
@@ -205,6 +213,10 @@ export default function WatchPage() {
       if (saveTimerRef.current !== null) clearInterval(saveTimerRef.current);
       saveTimerRef.current = null;
       if (playerRef.current) {
+        const current = playerRef.current.getCurrentTime();
+        const delta = Math.max(0, Math.min(15, current - lastPositionRef.current));
+        watchedRef.current += Math.floor(delta);
+        lastPositionRef.current = current;
         void saveRef.current();
         playerRef.current.destroy();
         playerRef.current = null;
