@@ -308,6 +308,42 @@ export type Database = {
         }
         Relationships: []
       }
+      study_sessions: {
+        Row: {
+          id: string
+          session_date: string
+          updated_at: string
+          user_id: string
+          video_id: string
+          watched_seconds: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          session_date: string
+          updated_at?: string
+          user_id: string
+          video_id: string
+          watched_seconds?: number
+        }
+        Update: {
+          id?: string
+          session_date?: string
+          updated_at?: string
+          user_id?: string
+          video_id?: string
+          watched_seconds?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "study_sessions_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tags: {
         Row: {
           color: string
