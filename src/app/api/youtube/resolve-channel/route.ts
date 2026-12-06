@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { channelResponseError, resolveYouTubeChannel } from "@/lib/youtube/api";
+import { createClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
 export async function POST(request: NextRequest) {
   try {
+    const supabase = createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) return NextResponse.json({ error: "Sign in to resolve a channel." }, { status: 401 });
     const body = await request.json() as { input?: string };
     const input = body.input?.trim() ?? "";
     if (!input || input.length > 300) return NextResponse.json({ error: "Provide a YouTube channel URL, handle, or channel ID." }, { status: 400 });
