@@ -38,7 +38,7 @@ export async function POST(request: NextRequest) {
       .maybeSingle();
     if (lookupError) throw lookupError;
 
-    let videoId = existing?.id;
+    let videoId = (existing as { id: string } | null)?.id;
     if (!videoId) {
       const { data: inserted, error: insertError } = await supabase.from("videos").insert({
         user_id: user.id,
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
         video_type: "video"
       }).select("id").single();
       if (insertError) throw insertError;
-      videoId = inserted.id;
+      videoId = (inserted as { id: string }).id;
     }
 
     const positionSeconds = boundedInteger(body.positionSeconds, 0, 86400);
