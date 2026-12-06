@@ -9,7 +9,7 @@ type YouTubeSearchItem = {
 type YouTubeSearchResponse = { items?: YouTubeSearchItem[]; nextPageToken?: string; error?: { message?: string; errors?: Array<{ reason?: string }> } };
 
 export async function GET(request: NextRequest) {
-  const supabase = createClient();
+  const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return NextResponse.json({ error: "Sign in to search YouTube." }, { status: 401 });
 
