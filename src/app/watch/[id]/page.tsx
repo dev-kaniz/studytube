@@ -82,6 +82,7 @@ export default function WatchPage() {
           positionSeconds: current,
           durationSeconds: total || null,
           watchedSeconds: watchedRef.current,
+          sessionDate: localDateKey(),
           completed: total > 0 && current >= total * 0.95,
           title: info.title,
           description: info.description,
@@ -285,6 +286,11 @@ export default function WatchPage() {
       </div>
     </main>
   );
+}
+
+function localDateKey(): string {
+  const now = new Date();
+  return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
 }
 
 function formatTime(seconds: number): string {
