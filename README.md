@@ -27,6 +27,7 @@ StudyTube is a focus-first YouTube study workspace built with Next.js 15, Supaba
    - `supabase/migrations/0002_studytube_core_schema.sql`
    - `supabase/migrations/0004_profile_avatar_storage.sql`
    - `supabase/migrations/0005_saved_videos_and_fk_indexes.sql`
+   - `supabase/migrations/0006_daily_study_sessions.sql`
 4. In Supabase Authentication URL Configuration, set the Site URL to your app URL and add both `http://localhost:3000/auth/callback` and your production `https://studytube-studytube.vercel.app/auth/callback` redirect URLs.
 5. Start the app: `npm run dev`.
 
