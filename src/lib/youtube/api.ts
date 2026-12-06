@@ -7,6 +7,12 @@ export type YouTubeChannel = {
   contentDetails?: { relatedPlaylists?: { uploads?: string } };
 };
 
+export type YouTubePlaylist = {
+  id: string;
+  snippet: { title: string; description?: string; thumbnails?: { high?: { url: string }; medium?: { url: string }; default?: { url: string } } };
+  contentDetails?: { itemCount?: number };
+};
+
 export type YouTubeVideo = {
   id: string;
   snippet: { title: string; description: string; channelId: string; publishedAt?: string; thumbnails?: { high?: { url: string }; medium?: { url: string }; default?: { url: string } }; tags?: string[]; liveBroadcastContent?: "none" | "live" | "upcoming" };
@@ -98,6 +104,15 @@ export async function resolveYouTubeChannel(input: string): Promise<YouTubeChann
   const channel = result.items?.[0];
   if (!channel) throw new Error("YouTube channel not found. Check the URL or handle.");
   return channel;
+}
+
+export async function getChannelPlaylists(channelId: string, maxResults = 50): Promise<YouTubePlaylist[]> {
+  const result = await youtubeGet<{ items?: YouTubePlaylist[] }>("playlists", {
+    part: "snippet,contentDetails",
+    channelId,
+    maxResults: String(Math.min(Math.max(maxResults, 1), 50))
+  });
+  return result.items ?? [];
 }
 
 export async function getChannelVideos(uploadsPlaylistId: string, maxResults = 50): Promise<YouTubeVideo[]> {
