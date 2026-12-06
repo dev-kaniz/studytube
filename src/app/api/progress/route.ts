@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
     }, { onConflict: "user_id,video_id" });
     if (historyError) throw historyError;
 
-    const { error: libraryError } = await supabase.from("library_items").update({
+    const { error: libraryError } = await (supabase.from("library_items") as any).update({
       position_seconds: completed ? 0 : positionSeconds,
       duration_seconds: durationSeconds,
       status: completed ? "completed" : positionSeconds > 0 ? "in_progress" : "unwatched"
