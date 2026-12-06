@@ -70,7 +70,7 @@ export async function POST(request: NextRequest) {
     }, { onConflict: "user_id,video_id" });
     if (historyError) throw historyError;
 
-    const { error: libraryError } = await (supabase.from("library_items") as any).update({
+    const { error: libraryError } = await ((supabase.from("library_items") as any) as any).update({
       position_seconds: completed ? 0 : positionSeconds,
       duration_seconds: durationSeconds,
       status: completed ? "completed" : positionSeconds > 0 ? "in_progress" : "unwatched"
@@ -101,7 +101,7 @@ export async function GET(request: NextRequest) {
       if (error) throw error;
       return NextResponse.json({ progress: history });
     }
-    const { data: library, error: libraryError } = await supabase.from("library_items").select("position_seconds,duration_seconds,status")
+    const { data: library, error: libraryError } = await (supabase.from("library_items") as any).select("position_seconds,duration_seconds,status")
       .eq("user_id", user.id).eq("youtube_id", youtubeVideoId).maybeSingle();
     if (libraryError) throw libraryError;
     return NextResponse.json({ progress: library ? {
