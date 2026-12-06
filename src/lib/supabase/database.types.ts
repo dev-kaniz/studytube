@@ -378,6 +378,7 @@ export type Database = {
           description: string
           duration_seconds: number | null
           id: string
+          is_saved: boolean
           like_count: number | null
           playlist_id: string | null
           published_at: string | null
@@ -398,6 +399,7 @@ export type Database = {
           description?: string
           duration_seconds?: number | null
           id?: string
+          is_saved?: boolean
           like_count?: number | null
           playlist_id?: string | null
           published_at?: string | null
@@ -417,6 +419,7 @@ export type Database = {
           description?: string
           duration_seconds?: number | null
           id?: string
+          is_saved?: boolean
           like_count?: number | null
           playlist_id?: string | null
           published_at?: string | null
