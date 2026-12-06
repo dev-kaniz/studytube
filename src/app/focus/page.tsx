@@ -25,6 +25,7 @@ export default function FocusStudioPage() {
   const [cards, setCards] = useState<Card[]>([]);
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const [calc, setCalc] = useState("0");
   const [calcMemory, setCalcMemory] = useState<number | null>(null);
   const [calcOp, setCalcOp] = useState<string | null>(null);
@@ -37,9 +38,10 @@ export default function FocusStudioPage() {
       if (t) setTasks(JSON.parse(t) as Task[]);
       if (c) setCards(JSON.parse(c) as Card[]);
     } catch { /* Ignore invalid local study data and start clean. */ }
+    finally { setHydrated(true); }
   }, []);
-  useEffect(() => { try { localStorage.setItem("studytube-focus-tasks", JSON.stringify(tasks)); } catch { /* Storage may be unavailable. */ } }, [tasks]);
-  useEffect(() => { try { localStorage.setItem("studytube-flashcards", JSON.stringify(cards)); } catch { /* Storage may be unavailable. */ } }, [cards]);
+  useEffect(() => { if (!hydrated) return; try { localStorage.setItem("studytube-focus-tasks", JSON.stringify(tasks)); } catch { /* Storage may be unavailable. */ } }, [tasks, hydrated]);
+  useEffect(() => { if (!hydrated) return; try { localStorage.setItem("studytube-flashcards", JSON.stringify(cards)); } catch { /* Storage may be unavailable. */ } }, [cards, hydrated]);
 
   useEffect(() => {
     if (!running) return;
