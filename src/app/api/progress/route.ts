@@ -53,10 +53,26 @@ export async function POST(request: NextRequest) {
       videoId = (inserted as { id: string }).id;
     }
 
+    const [{ data: previousHistory, error: previousHistoryError }, { data: profile, error: profileError }] = await Promise.all([
+      supabase.from("watch_history").select("watched_seconds").eq("user_id", user.id).eq("video_id", videoId).maybeSingle(),
+      supabase.from("profiles").select("timezone").eq("id", user.id).maybeSingle()
+    ]);
+    if (previousHistoryError) throw previousHistoryError;
+    if (profileError) throw profileError;
+
     const positionSeconds = boundedInteger(body.positionSeconds, 0, 86400);
     const durationSeconds = body.durationSeconds === null ? null : boundedInteger(body.durationSeconds, 0, 86400);
-    const watchedSeconds = boundedInteger(body.watchedSeconds, 0, 86400);
+    const previousWatchedSeconds = previousHistory?.watched_seconds ?? 0;
+    const watchedSeconds = Math.max(previousWatchedSeconds, boundedInteger(body.watchedSeconds, previousWatchedSeconds, 86400));
+    const newlyWatchedSeconds = Math.max(0, watchedSeconds - previousWatchedSeconds);
     const completed = body.completed === true || (durationSeconds !== null && durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95);
+    const now = new Date();
+    let sessionDate: string;
+    try {
+      sessionDate = new Intl.DateTimeFormat("en-CA", { timeZone: profile?.timezone || "UTC" }).format(now);
+    } catch {
+      sessionDate = now.toISOString().slice(0, 10);
+    }
 
     const { error: historyError } = await supabase.from("watch_history").upsert({
       user_id: user.id,
@@ -65,12 +81,39 @@ export async function POST(request: NextRequest) {
       duration_seconds: durationSeconds,
       watched_seconds: watchedSeconds,
       completed,
-      last_watched_at: new Date().toISOString(),
-      completed_at: completed ? new Date().toISOString() : null
+      last_watched_at: now.toISOString(),
+      completed_at: completed ? now.toISOString() : null
     }, { onConflict: "user_id,video_id" });
     if (historyError) throw historyError;
 
-    return NextResponse.json({ success: true, videoId, positionSeconds, completed });
+    if (newlyWatchedSeconds > 0) {
+      const { data: existingSession, error: sessionLookupError } = await supabase.from("study_sessions")
+        .select("watched_seconds").eq("user_id", user.id).eq("video_id", videoId).eq("session_date", sessionDate).maybeSingle();
+      if (sessionLookupError) throw sessionLookupError;
+      const sessionTotal = (existingSession?.watched_seconds ?? 0) + newlyWatchedSeconds;
+      const { error: sessionError } = await supabase.from("study_sessions").upsert({
+        user_id: user.id,
+        video_id: videoId,
+        session_date: sessionDate,
+        watched_seconds: sessionTotal,
+        updated_at: now.toISOString()
+      }, { onConflict: "user_id,video_id,session_date" });
+      if (sessionError) throw sessionError;
+
+      const { data: dailySessions, error: dailySessionsError } = await supabase.from("study_sessions")
+        .select("watched_seconds").eq("user_id", user.id).eq("session_date", sessionDate);
+      if (dailySessionsError) throw dailySessionsError;
+      const completedMinutes = Math.floor((dailySessions ?? []).reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
+      const { data: goal, error: goalLookupError } = await supabase.from("study_goals")
+        .select("id").eq("user_id", user.id).eq("goal_date", sessionDate).maybeSingle();
+      if (goalLookupError) throw goalLookupError;
+      if (goal) {
+        const { error: goalError } = await supabase.from("study_goals").update({ completed_minutes: completedMinutes }).eq("id", goal.id);
+        if (goalError) throw goalError;
+      }
+    }
+
+    return NextResponse.json({ success: true, videoId, positionSeconds, completed, newlyWatchedSeconds });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not save playback progress.";
     return NextResponse.json({ error: message }, { status: 500 });
