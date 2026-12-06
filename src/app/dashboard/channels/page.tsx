@@ -123,9 +123,9 @@ export default function ChannelExplorerPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ input: input.trim() })
       });
-      const payload = await response.json() as { error?: string; channel?: { id: string; title: string }; syncedVideos?: number };
+      const payload = await response.json() as { error?: string; channel?: { id: string; title: string }; syncedVideos?: number; syncedPlaylists?: number };
       if (!response.ok || !payload.channel) throw new Error(payload.error ?? "Could not add channel.");
-      toast.success("Added " + payload.channel.title + " · " + (payload.syncedVideos ?? 0) + " videos synced");
+      toast.success("Added " + payload.channel.title + " · " + (payload.syncedVideos ?? 0) + " videos · " + (payload.syncedPlaylists ?? 0) + " playlists synced");
       setInput("");
       await loadChannels();
       setSelectedId(payload.channel.id);
@@ -146,9 +146,9 @@ export default function ChannelExplorerPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channelId: selectedId })
       });
-      const payload = await response.json() as { error?: string; syncedVideos?: number };
+      const payload = await response.json() as { error?: string; syncedVideos?: number; syncedPlaylists?: number };
       if (!response.ok) throw new Error(payload.error ?? "Refresh failed.");
-      toast.success("Channel refreshed · " + (payload.syncedVideos ?? 0) + " videos synced");
+      toast.success("Channel refreshed · " + (payload.syncedVideos ?? 0) + " videos · " + (payload.syncedPlaylists ?? 0) + " playlists synced");
       await loadChannels();
       await loadContent(selectedId);
     } catch (error) {
