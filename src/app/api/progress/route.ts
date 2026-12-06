@@ -22,7 +22,7 @@ function boundedInteger(value: number | undefined, fallback: number, max: number
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return NextResponse.json({ error: "Sign in to save playback progress." }, { status: 401 });
 
@@ -133,7 +133,7 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const supabase = createClient();
+    const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) return NextResponse.json({ error: "Sign in to load playback progress." }, { status: 401 });
     const youtubeVideoId = request.nextUrl.searchParams.get("videoId") ?? "";
