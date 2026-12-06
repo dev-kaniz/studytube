@@ -50,7 +50,7 @@ const rates = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4];
 export default function WatchPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const videoId = typeof params.id === "string" ? decodeURIComponent(params.videoId) : "";
+  const videoId = typeof params.id === "string" ? params.id : "";
   const playerRef = useRef<YTPlayer | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const watchedRef = useRef(0);
@@ -116,18 +116,17 @@ export default function WatchPage() {
         router.replace("/login?next=" + encodeURIComponent("/watch/" + videoId));
         return;
       }
-      const [{ data: video }, { data: library }, progressResponse] = await Promise.all([
-        supabase.from("videos").select("title,description,thumbnail_url,channel_id").eq("user_id", user.id).eq("youtube_video_id", videoId).maybeSingle(),
-        supabase.from("library_items").select("title,description,thumbnail_url,channel_title").eq("user_id", user.id).eq("youtube_id", videoId).maybeSingle(),
+      const [{ data: video }, progressResponse] = await Promise.all([
+        supabase.from("videos").select("title,description,thumbnail_url").eq("user_id", user.id).eq("youtube_video_id", videoId).maybeSingle(),
         fetch("/api/progress?videoId=" + encodeURIComponent(videoId))
       ]);
       if (cancelled) return;
       const progressPayload = await progressResponse.json() as { progress: Progress | null };
       setInfo({
-        title: video?.title ?? library?.title ?? "YouTube study session",
-        description: video?.description ?? library?.description ?? "",
-        thumbnail_url: video?.thumbnail_url ?? library?.thumbnail_url ?? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
-        channelTitle: library?.channel_title ?? ""
+        title: video?.title ?? "YouTube study session",
+        description: video?.description ?? "",
+        thumbnail_url: video?.thumbnail_url ?? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
+        channelTitle: ""
       });
       watchedRef.current = progressPayload.progress?.watched_seconds ?? 0;
       lastPositionRef.current = progressPayload.progress?.position_seconds ?? 0;
