@@ -12,6 +12,7 @@ type ProgressBody = {
   title?: string;
   description?: string;
   thumbnailUrl?: string;
+  sessionDate?: string;
 };
 
 function boundedInteger(value: number | undefined, fallback: number, max: number): number {
@@ -67,11 +68,18 @@ export async function POST(request: NextRequest) {
     const newlyWatchedSeconds = Math.max(0, watchedSeconds - previousWatchedSeconds);
     const completed = body.completed === true || (durationSeconds !== null && durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95);
     const now = new Date();
+    const requestedDate = body.sessionDate?.trim() ?? "";
+    const validRequestedDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(requestedDate)
+      && new Date(requestedDate + "T00:00:00.000Z").toISOString().slice(0, 10) === requestedDate;
     let sessionDate: string;
-    try {
-      sessionDate = new Intl.DateTimeFormat("en-CA", { timeZone: profile?.timezone || "UTC" }).format(now);
-    } catch {
-      sessionDate = now.toISOString().slice(0, 10);
+    if (validRequestedDate) {
+      sessionDate = requestedDate;
+    } else {
+      try {
+        sessionDate = new Intl.DateTimeFormat("en-CA", { timeZone: profile?.timezone || "UTC" }).format(now);
+      } catch {
+        sessionDate = now.toISOString().slice(0, 10);
+      }
     }
 
     const { error: historyError } = await supabase.from("watch_history").upsert({
