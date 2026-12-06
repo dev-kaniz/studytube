@@ -239,6 +239,22 @@ export default function WatchPage() {
     setMuted(player.isMuted());
   }
 
+  useEffect(() => {
+    function handleKeyboard(event: KeyboardEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName))) return;
+      const player = playerRef.current;
+      if (!player || !ready) return;
+      if (event.code === "Space") { event.preventDefault(); togglePlay(); }
+      else if (event.key === "ArrowLeft") { event.preventDefault(); seek(-5); }
+      else if (event.key === "ArrowRight") { event.preventDefault(); seek(5); }
+      else if (event.key.toLowerCase() === "m") { event.preventDefault(); toggleMute(); }
+      else if (event.key.toLowerCase() === "f") { event.preventDefault(); fullscreen(); }
+    }
+    window.addEventListener("keydown", handleKeyboard);
+    return () => window.removeEventListener("keydown", handleKeyboard);
+  }, [ready, playing, muted, position, duration]);
+
   function fullscreen() {
     const frame = playerRef.current?.getIframe();
     if (frame?.requestFullscreen) void frame.requestFullscreen();
