@@ -35,14 +35,24 @@ export default function DashboardPage() {
   async function save(item: SearchItem) {
     setSaving(item.id);
     try {
+      if (!/^[A-Za-z0-9_-]{11}$/.test(item.id)) throw new Error("This result is not a valid YouTube video.");
       const supabase = createClient();
       const {data:{user},error:userError} = await supabase.auth.getUser();
       if (userError || !user) throw new Error("Please sign in again.");
-      const {error} = await supabase.from("library_items").upsert({
-        user_id:user.id, youtube_id:item.id, title:item.title, channel_title:item.channelTitle,
-        thumbnail_url:item.thumbnail, description:item.description, published_at:item.publishedAt, item_type:"video"
-      },{onConflict:"user_id,youtube_id"});
-      if (error) throw error;
+      const {data:existing,error:lookupError} = await supabase.from("videos")
+        .select("id").eq("user_id",user.id).eq("youtube_video_id",item.id).maybeSingle();
+      if (lookupError) throw lookupError;
+      if (existing) {
+        const {error} = await supabase.from("videos").update({is_saved:true}).eq("id",existing.id).eq("user_id",user.id);
+        if (error) throw error;
+      } else {
+        const {error} = await supabase.from("videos").insert({
+          user_id:user.id, youtube_video_id:item.id, title:item.title,
+          description:item.description ?? "", thumbnail_url:item.thumbnail ?? "",
+          published_at:item.publishedAt || null, video_type:"video", is_saved:true
+        });
+        if (error) throw error;
+      }
       toast.success("Added to your library.");
     } catch(error) { toast.error(error instanceof Error ? error.message : "Could not save video."); }
     finally { setSaving(null); }
@@ -55,6 +65,6 @@ export default function DashboardPage() {
     <section><div className="mb-8"><p className="text-sm text-violet-300">YOUR LEARNING SPACE</p><h1 className="mt-2 text-3xl font-bold sm:text-4xl">What will you <span className="gradient-text">learn today?</span></h1><p className="mt-3 text-sm text-slate-500">Search YouTube directly. Your saved videos stay in your private library.</p></div>
     <form onSubmit={search} className="glass mb-8 flex items-center gap-3 rounded-2xl p-2"><Search className="ml-3 text-slate-500" size={20}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search lessons, topics, or tutorials..." className="min-w-0 flex-1 bg-transparent py-3 outline-none placeholder:text-slate-600"/><button disabled={busy} className="flex items-center gap-2 rounded-xl bg-violet-500 px-5 py-3 text-sm font-semibold hover:bg-violet-400 disabled:opacity-60">{busy?<LoaderCircle className="animate-spin" size={17}/>:<Search size={17}/>}<span className="hidden sm:inline">Search</span></button></form>
     <div className="mb-6 flex justify-end"><a href="/library" className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300 hover:bg-white/5">Open my library <Library className="ml-2 inline" size={15}/></a></div>
-    {items.length===0?<div className="glass rounded-3xl px-6 py-16 text-center"><div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-violet-400/10 text-violet-300"><Search size={24}/></div><h2 className="text-lg font-semibold">Find your next lesson</h2><p className="mt-2 text-sm text-slate-500">Search for a subject, skill, or creator to get started.</p></div>:<><div className="mb-4 flex items-center justify-between"><h2 className="font-semibold">Search results</h2><span className="text-xs text-slate-500">{items.length} videos</span></div><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map(item=><article key={item.id} className="glass overflow-hidden rounded-2xl"><a href={"/watch/"+encodeURIComponent(item.id)} className="relative block aspect-video bg-black"><img src={item.thumbnail} alt="" className="h-full w-full object-cover"/><span className="absolute bottom-3 right-3 rounded-lg bg-black/80 p-2"><Play size={16} fill="currentColor"/></span></a><div className="p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-semibold">{item.title}</h3><p className="mt-2 text-xs text-slate-500">{item.channelTitle}</p><div className="mt-4 flex items-center justify-between"><span className="text-[11px] text-slate-600">{new Date(item.publishedAt).toLocaleDateString()}</span><button disabled={saving===item.id} onClick={()=>void save(item)} className="flex items-center gap-1 rounded-lg border border-violet-400/20 px-3 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-400/10 disabled:opacity-50">{saving===item.id?<LoaderCircle size={14} className="animate-spin"/>:<Plus size={14}/>} Save</button></div></div></article>)}</div></>}
+    {items.length===0?<div className="glass rounded-3xl px-6 py-16 text-center"><div className="mx-auto mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-violet-400/10 text-violet-300"><Search size={24}/></div><h2 className="text-lg font-semibold">Find your next lesson</h2><p className="mt-2 text-sm text-slate-500">Search for a subject, skill, or creator to get started.</p></div>:<><div className="mb-4 flex items-center justify-between"><h2 className="font-semibold">Search results</h2><span className="text-xs text-slate-500">{items.length} videos</span></div><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{items.map(item=><article key={item.id} className="glass overflow-hidden rounded-2xl"><a href={"/watch/"+encodeURIComponent(item.id)} className="relative block aspect-video bg-black"><img src={item.thumbnail} alt="" className="h-full w-full object-cover"/><span className="absolute bottom-3 right-3 rounded-lg bg-black/80 p-2"><Play size={16} fill="currentColor"/></span></a><div className="p-4"><h3 className="line-clamp-2 min-h-10 text-sm font-semibold">{item.title}</h3><p className="mt-2 text-xs text-slate-500">{item.channelTitle}</p><div className="mt-4 flex items-center justify-between"><span className="text-[11px] text-slate-600">{item.publishedAt?new Date(item.publishedAt).toLocaleDateString():""}</span><button disabled={saving===item.id} onClick={()=>void save(item)} className="flex items-center gap-1 rounded-lg border border-violet-400/20 px-3 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-400/10 disabled:opacity-50">{saving===item.id?<LoaderCircle size={14} className="animate-spin"/>:<Plus size={14}/>} Save</button></div></div></article>)}</div></>}
     </section></div></main>;
 }
