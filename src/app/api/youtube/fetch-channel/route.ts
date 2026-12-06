@@ -16,7 +16,8 @@ export async function POST(request: NextRequest) {
 
     const channel = await resolveYouTubeChannel(input);
     const thumbnail = channel.snippet.thumbnails?.high?.url ?? channel.snippet.thumbnails?.medium?.url ?? channel.snippet.thumbnails?.default?.url ?? "";
-    const { data: savedChannel, error: channelError } = await supabase.from("channels").upsert({
+    const channelsTable = supabase.from("channels") as any;
+    const { data: savedChannel, error: channelError } = await channelsTable.upsert({
       user_id: user.id,
       youtube_channel_id: channel.id,
       title: channel.snippet.title,
