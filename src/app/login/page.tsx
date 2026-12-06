@@ -18,7 +18,7 @@ export default function LoginPage() {
       const supabase = createClient();
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
-      toast.success("Welcome back!"); router.replace("/dashboard"); router.refresh();
+      toast.success("Welcome back!"); const requestedNext = new URLSearchParams(window.location.search).get("next"); const destination = requestedNext?.startsWith("/") && !requestedNext.startsWith("//") ? requestedNext : "/dashboard"; router.replace(destination); router.refresh();
     } catch (error) { toast.error(error instanceof Error ? error.message : "Unable to sign in."); }
     finally { setBusy(false); }
   }
