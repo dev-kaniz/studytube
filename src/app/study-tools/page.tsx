@@ -62,7 +62,7 @@ export default function StudyToolsPage() {
       supabase.from("videos").select("id,youtube_video_id,title,thumbnail_url,duration_seconds").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("notes").select("id,video_id,content,timestamp_seconds,is_pinned,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("bookmarks").select("id,video_id,timestamp_seconds,label,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
-      supabase.from("watch_history").select("id,video_id,position_seconds,duration_seconds,watched_seconds,completed,last_watched_at").eq("user_id", user.id).order("last_watched_at", { ascending: false }).limit(100),
+      supabase.from("watch_history").select("id,video_id,position_seconds,duration_seconds,watched_seconds,completed,last_watched_at").eq("user_id", user.id).order("last_watched_at", { ascending: false }).limit(1000),
       supabase.from("study_goals").select("id,goal_date,target_minutes,completed_minutes").eq("user_id", user.id).order("goal_date", { ascending: false }).limit(30),
       supabase.from("study_sessions").select("session_date,watched_seconds").eq("user_id", user.id).gte("session_date", dayKey(weekStart)).order("session_date", { ascending: false }).limit(1000)
     ]);
