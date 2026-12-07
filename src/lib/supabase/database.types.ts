@@ -417,6 +417,7 @@ export type Database = {
           is_saved: boolean
           like_count: number | null
           playlist_id: string | null
+          playlist_position: number | null
           published_at: string | null
           tags: string[]
           thumbnail_url: string
@@ -438,6 +439,7 @@ export type Database = {
           is_saved?: boolean
           like_count?: number | null
           playlist_id?: string | null
+          playlist_position?: number | null
           published_at?: string | null
           tags?: string[]
           thumbnail_url?: string
@@ -458,6 +460,7 @@ export type Database = {
           is_saved?: boolean
           like_count?: number | null
           playlist_id?: string | null
+          playlist_position?: number | null
           published_at?: string | null
           tags?: string[]
           thumbnail_url?: string
