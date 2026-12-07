@@ -71,6 +71,7 @@ export default function JobPrepPage() {
   const [resultSummary,setResultSummary] = useState<ResultSummary|null>(null);
   const [resultDetails,setResultDetails] = useState<Record<string,ResultDetail>>({});
   const [saving,setSaving] = useState(false);
+  const [quickBusy,setQuickBusy] = useState("");
   const [adminTitle,setAdminTitle] = useState("");
   const [adminUrl,setAdminUrl] = useState("");
   const [adminCategory,setAdminCategory] = useState("BCS");
@@ -148,22 +149,44 @@ export default function JobPrepPage() {
   const skipped=resultSummary?.skipped_count??0;
   const finalScore=resultSummary?.final_score??0;
 
+  async function launchQuickPractice(label:string, query:()=>Promise<any>){
+    if(quickBusy) return;
+    setQuickBusy(label);
+    try{
+      const {data,error}=await query();
+      if(error) throw error;
+      const rows=(data??[]) as Question[];
+      if(!rows.length){toast.error("এই Quick Action-এর জন্য প্রশ্ন পাওয়া যায়নি");return;}
+      const shuffled=[...rows].sort(()=>Math.random()-.5);
+      setExamQuestions(shuffled.slice(0,10));
+      setAnswers({});
+      setCurrent(0);
+      setMode("practice");
+      setRemaining(0);
+      setStartedAt(Date.now());
+      setSubmitted(false);
+      setResultSummary(null);
+      setResultDetails({});
+      setSubject(label==="Demo Questions"?"All":label);
+      setTab("practice");
+      toast.success(label+" শুরু হয়েছে");
+    }catch(e){
+      toast.error(e instanceof Error?e.message:"প্রশ্ন লোড করা যায়নি");
+    }finally{
+      setQuickBusy("");
+    }
+  }
+
   function startDemoTest(){
-    const demo=questions.filter(q=>q.source_label==="Demo Practice Set");
-    if(!demo.length){toast.error("Demo প্রশ্ন এখনো পাওয়া যায়নি");return;}
-    const shuffled=[...demo].sort(()=>Math.random()-.5);
-    setExamQuestions(shuffled.slice(0,10));setAnswers({});setCurrent(0);setMode("practice");
-    setRemaining(0);setStartedAt(Date.now());setSubmitted(false);setResultSummary(null);
-    setResultDetails({});setTab("practice");setSubject("All");
+    return launchQuickPractice("Demo Questions",()=>db().from("job_questions")
+      .select("id,subject,topic,difficulty,question,options,source_label,exam_year")
+      .eq("is_published",true).eq("source_label","Demo Practice Set").limit(100));
   }
 
   function startQuickSubject(subjectName:string){
-    const pool=questions.filter(q=>q.subject===subjectName);
-    if(!pool.length){toast.error("এই বিষয়ে এখনো প্রশ্ন নেই");return;}
-    const shuffled=[...pool].sort(()=>Math.random()-.5);
-    setExamQuestions(shuffled.slice(0,10));setAnswers({});setCurrent(0);setMode("practice");
-    setRemaining(0);setStartedAt(Date.now());setSubmitted(false);setResultSummary(null);
-    setResultDetails({});setSubject(subjectName);setTab("practice");
+    return launchQuickPractice(subjectName,()=>db().from("job_questions")
+      .select("id,subject,topic,difficulty,question,options,source_label,exam_year")
+      .eq("is_published",true).eq("subject",subjectName).order("created_at",{ascending:false}).limit(100));
   }
 
   function startExam(nextMode:"practice"|"timed"|"full") {
@@ -335,8 +358,8 @@ export default function JobPrepPage() {
       </section>
 
       {tab==="overview"&&<section className="mb-6 rounded-2xl border border-cyan-300/15 bg-cyan-400/[.035] p-5">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Quick Practice · দ্রুত অনুশীলন</h2><p className="mt-1 text-xs text-slate-400">এক ক্লিকে ১০টি প্রশ্ন শুরু করুন—বিষয়ভিত্তিক অথবা Demo Set</p></div><button onClick={startDemoTest} className="rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 px-4 py-2.5 text-xs font-bold text-white">Demo Questions · ১০টি</button></div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">{subjects.filter(x=>x!=="All").map(s=><button key={s} onClick={()=>startQuickSubject(s)} className="flex min-h-16 flex-col items-start justify-center rounded-xl border border-white/10 bg-black/10 px-3 py-2 text-left hover:border-cyan-300/30 hover:bg-cyan-400/[.06]"><span className="text-xs font-semibold text-slate-200">{s}</span><span className="mt-1 text-[10px] text-slate-500">{questions.filter(q=>q.subject===s).length} প্রশ্ন · Quick 10</span></button>)}</div>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Quick Practice · দ্রুত অনুশীলন</h2><p className="mt-1 text-xs text-slate-400">এক ক্লিকে ১০টি প্রশ্ন শুরু করুন—বিষয়ভিত্তিক অথবা Demo Set</p></div><button disabled={!!quickBusy} onClick={()=>void startDemoTest()} className="rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 px-4 py-2.5 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-50">{quickBusy==="Demo Questions"?"Loading...":"Demo Questions · ১০টি"}</button></div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">{subjects.filter(x=>x!=="All").map(s=><button key={s} disabled={!!quickBusy} onClick={()=>void startQuickSubject(s)} className="flex min-h-16 flex-col items-start justify-center rounded-xl border border-white/10 bg-black/10 px-3 py-2 text-left transition hover:border-cyan-300/30 hover:bg-cyan-400/[.06] disabled:cursor-wait disabled:opacity-50"><span className="text-xs font-semibold text-slate-200">{quickBusy===s?"Loading...":s}</span><span className="mt-1 text-[10px] text-slate-500">{questions.filter(q=>q.subject===s).length} প্রশ্ন · Quick 10</span></button>)}</div>
       </section>}
 
       <nav className="mb-7 flex gap-2 overflow-x-auto pb-2">{nav.map(([id,label,Icon])=><button key={id} onClick={()=>setTab(id)} className={"flex shrink-0 items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold transition "+(tab===id?"border-violet-300/40 bg-violet-500/20 text-white":"border-white/10 bg-white/[.03] text-slate-400 hover:text-white")}><Icon size={15}/>{label}</button>)}</nav>
