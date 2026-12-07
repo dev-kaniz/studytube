@@ -208,7 +208,7 @@ export default function FocusStudioPage() {
           <div className="focus-timer-dial relative mx-auto my-7 grid w-full max-w-[350px] place-items-center">
             <div className="absolute inset-0 rounded-full blur-3xl opacity-25 animate-pulse" style={{ background: theme.ring }}/>
             <div className="relative grid aspect-square w-full place-items-center">
-              <svg viewBox="0 0 300 300" className="absolute inset-0 h-full w-full -rotate-90">
+              <svg viewBox="0 0 300 300" className="focus-ring-svg absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
                 <defs><linearGradient id="focusMinuteGradient"><stop offset="0%" stopColor={theme.ring}/><stop offset="100%" stopColor={theme.accent}/></linearGradient><linearGradient id="focusSecondGradient"><stop offset="0%" stopColor="#22d3ee"/><stop offset="100%" stopColor="#f0abfc"/></linearGradient></defs>
                 <circle cx="150" cy="150" r="132" fill="none" stroke="rgba(255,255,255,.07)" strokeWidth="11"/>
                 <circle cx="150" cy="150" r="132" fill="none" stroke="url(#focusMinuteGradient)" strokeWidth="11" strokeLinecap="round" strokeDasharray={String(2*Math.PI*132)} strokeDashoffset={String(2*Math.PI*132*(1-Math.min(1,remaining/Math.max(1,duration))))} className="transition-all duration-500"/>
@@ -216,7 +216,7 @@ export default function FocusStudioPage() {
                 <circle cx="150" cy="150" r="91" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="9"/>
                 <circle cx="150" cy="150" r="91" fill="none" stroke="url(#focusSecondGradient)" strokeWidth="9" strokeLinecap="round" strokeDasharray={String(2*Math.PI*91)} strokeDashoffset={String(2*Math.PI*91*(1-(remaining%60)/60))} className="transition-all duration-200"/>
               </svg>
-              <div className="relative text-center"><div className="mb-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}><span className={"h-2 w-2 rounded-full " + (running ? "animate-pulse" : "")} style={{ background: theme.accent }}/>{running ? "In the zone" : modeNames[mode]}</div><p className="focus-timer-digits font-mono text-6xl font-black tracking-tight tabular-nums sm:text-7xl">{fmt(remaining)}</p><p className="mt-2 text-xs text-slate-500">{Math.floor(progress)}% completed · {Math.ceil(remaining / 60)} min left</p><div className="mt-3 flex justify-center gap-4 text-[10px] font-bold uppercase tracking-widest"><span style={{color:theme.ring}}>● Minutes</span><span className="text-cyan-300">● Seconds</span></div></div>
+              <div className="focus-timer-core relative z-10 w-[84%] text-center"><div className="mb-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}><span className={"h-2 w-2 rounded-full " + (running ? "animate-pulse" : "")} style={{ background: theme.accent }}/>{running ? "In the zone" : modeNames[mode]}</div><p className="focus-timer-digits block w-full whitespace-nowrap font-mono text-[clamp(2.7rem,12vw,4.5rem)] font-black tracking-[-.07em] tabular-nums sm:text-7xl">{fmt(remaining)}</p><p className="mt-2 text-xs text-slate-500">{Math.floor(progress)}% completed · {Math.ceil(remaining / 60)} min left</p><div className="mt-3 flex justify-center gap-4 text-[10px] font-bold uppercase tracking-widest"><span style={{color:theme.ring}}>● Minutes</span><span className="text-cyan-300">● Seconds</span></div></div>
             </div>
           </div>
           <div className="relative flex flex-wrap items-center justify-center gap-3"><button onClick={toggleTimer} className="inline-flex min-w-40 items-center justify-center gap-2 rounded-2xl px-7 py-4 text-sm font-extrabold text-white transition hover:scale-[1.03] active:scale-95" style={{ background: theme.ring, boxShadow: "0 10px 32px " + theme.glow }}>{running ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}{running ? "Pause session" : "Start session"}</button><button onClick={resetTimer} className="rounded-2xl border border-white/10 bg-white/[.06] p-4 text-slate-300 transition hover:bg-white/10" title="Reset timer"><RotateCcw size={19}/></button></div>
@@ -263,29 +263,44 @@ export default function FocusStudioPage() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: clamp(12px, 2.2vh, 28px);
-          padding: clamp(18px, 4vw, 56px);
+          gap: clamp(10px, 2vh, 24px);
+          padding: clamp(12px, 3vw, 40px);
           overflow: auto;
           background:
-            radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--focus-accent) 18%, transparent), transparent 52%),
+            radial-gradient(ellipse at 50% 45%, color-mix(in srgb, var(--focus-accent) 22%, transparent), transparent 58%),
             #070814;
         }
         .timer-panel:fullscreen .focus-fullscreen-header,
         .timer-panel:fullscreen .focus-fullscreen-footer { display: none; }
         .timer-panel:fullscreen > .focus-timer-dial {
-          width: min( min(72vw, 68vh), 620px );
+          width: min(88vw, 70vh, 620px);
           max-width: 620px;
           margin: 0 auto;
           flex: 0 0 auto;
+          filter: drop-shadow(0 0 28px var(--focus-glow));
+        }
+        .focus-ring-svg { overflow: visible; }
+        .focus-ring-svg circle:nth-of-type(2) {
+          filter: drop-shadow(0 0 7px var(--focus-glow));
+        }
+        .focus-ring-svg circle:nth-of-type(5) {
+          filter: drop-shadow(0 0 8px rgba(34,211,238,.65));
+        }
+        .focus-timer-core { max-width: 84%; }
+        .focus-timer-digits {
+          font-variant-numeric: tabular-nums;
+          line-height: 1.08;
+          text-shadow: 0 0 22px var(--focus-glow);
         }
         .timer-panel:fullscreen .focus-timer-digits {
-          font-size: clamp(5rem, 15vw, 11rem);
+          font-size: clamp(2.8rem, min(15vw, 17vh), 10rem);
+          letter-spacing: -.075em;
           line-height: 1;
-          letter-spacing: -.065em;
-          text-shadow: 0 0 36px var(--focus-glow);
         }
-        .timer-panel:fullscreen .focus-timer-dial .text-xs { font-size: clamp(13px, 1.5vw, 19px); }
-        .timer-panel:fullscreen .focus-timer-dial .text-\\[10px\\] { font-size: 12px; }
+        .timer-panel:fullscreen .focus-timer-dial .text-xs {
+          font-size: clamp(12px, 1.35vw, 18px);
+        }
+        .timer-panel:fullscreen .focus-timer-dial .text-\\[10px\\] { font-size: clamp(10px, 1vw, 14px); }
         .timer-panel:fullscreen > .relative.mt-6 { justify-content: center; }
         .timer-panel:fullscreen > .relative.mt-6 button {
           padding: 14px 24px;
@@ -293,14 +308,18 @@ export default function FocusStudioPage() {
           border-radius: 16px;
         }
         .timer-panel:fullscreen > .relative.flex.items-center.justify-center button {
-          min-height: 64px;
-          font-size: 17px;
+          min-height: 62px;
+          font-size: clamp(15px, 1.4vw, 19px);
         }
         .timer-panel:fullscreen > .relative.mt-5 button { font-size: 15px; padding: 10px 18px; }
         @media (max-height: 650px) {
-          .timer-panel:fullscreen { gap: 8px; padding: 12px; }
-          .timer-panel:fullscreen > .focus-timer-dial { width: min(58vh, 440px); }
-          .timer-panel:fullscreen .focus-timer-digits { font-size: clamp(4rem, 12vh, 7rem); }
+          .timer-panel:fullscreen { gap: 6px; padding: 8px; }
+          .timer-panel:fullscreen > .focus-timer-dial { width: min(58vh, 440px, 88vw); }
+          .timer-panel:fullscreen .focus-timer-digits { font-size: clamp(2.6rem, 12vh, 6.5rem); }
+        }
+        @media (max-width: 420px) {
+          .focus-timer-dial { max-width: min(100%, 320px); }
+          .focus-timer-digits { font-size: clamp(2.5rem, 12vw, 3.8rem); }
         }
       `}</style>
   </main>;
