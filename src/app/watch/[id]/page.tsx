@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, Check, ExternalLink, Maximize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, Gauge, LoaderCircle } from "lucide-react";
+import { ArrowLeft, Check, ExternalLink, Maximize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, Gauge, LoaderCircle, Pin } from "lucide-react";
 import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 
@@ -322,6 +322,18 @@ export default function WatchPage() {
     if (surface?.requestFullscreen) void surface.requestFullscreen();
   }
 
+  async function pinPlayer() {
+    const player = playerRef.current;
+    if (!player || !ready) return;
+    const startSeconds = Math.max(0, Math.floor(player.getCurrentTime()));
+    player.pauseVideo();
+    await saveProgress();
+    window.dispatchEvent(new CustomEvent("studytube:pin-player", {
+      detail: { videoId, title: info.title, startSeconds }
+    }));
+    toast.success("ভিডিওটি সব পেজের জন্য পিন করা হয়েছে");
+  }
+
   function showGesture(message: string) {
     setGestureLabel(message);
     if (gestureTimerRef.current) clearTimeout(gestureTimerRef.current);
@@ -392,7 +404,7 @@ export default function WatchPage() {
             <div className="mb-4 flex items-center gap-3"><span className="w-12 text-right font-mono text-xs text-slate-400">{formatTime(position)}</span><input aria-label="Seek video" type="range" min={0} max={Math.max(duration, 1)} step={1} value={Math.min(position, Math.max(duration, 1))} onChange={event => seek(Number(event.target.value) - position)} disabled={!ready} className="h-1.5 min-w-0 flex-1 cursor-pointer accent-violet-400"/><span className="w-12 font-mono text-xs text-slate-400">{formatTime(duration)}</span></div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2"><button onClick={togglePlay} disabled={!ready} aria-label={playing ? "Pause" : "Play"} className="grid h-11 w-11 place-items-center rounded-xl bg-violet-500 text-white hover:bg-violet-400 disabled:opacity-40">{playing ? <Pause size={19} fill="currentColor"/> : <Play size={19} fill="currentColor"/>}</button><button onClick={() => seek(-10)} disabled={!ready} aria-label="Back 10 seconds" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><RotateCcw size={17}/></button><button onClick={() => seek(10)} disabled={!ready} aria-label="Forward 10 seconds" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><RotateCw size={17}/></button><button onClick={toggleMute} disabled={!ready} aria-label={muted ? "Unmute" : "Mute"} className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40">{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button></div>
-              <div className="flex flex-wrap items-center gap-2"><label htmlFor="playback-quality" className="sr-only">Video quality</label><select id="playback-quality" value={quality} onChange={event => changeQuality(event.target.value)} disabled={!ready} title="Video quality preference" className="max-w-[112px] rounded-xl border border-white/10 bg-[#151520] px-2.5 py-3 text-xs text-slate-200">{[...new Set([...availableQualities, "highres", "hd2880", "hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "small", "tiny"])].map(value => <option key={value} value={value}>{qualityLabels[value] ?? value}</option>)}</select><Gauge size={16} className="text-slate-500"/><label htmlFor="playback-rate" className="sr-only">Playback speed</label><select id="playback-rate" value={rate} onChange={event => changeRate(Number(event.target.value))} disabled={!ready} className="rounded-xl border border-white/10 bg-[#151520] px-3 py-3 text-xs text-slate-200">{rates.map(value => <option key={value} value={value}>{value}x</option>)}</select><button onClick={fullscreen} disabled={!ready} aria-label="Fullscreen" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><Maximize size={17}/></button></div>
+              <div className="flex flex-wrap items-center gap-2"><label htmlFor="playback-quality" className="sr-only">Video quality</label><select id="playback-quality" value={quality} onChange={event => changeQuality(event.target.value)} disabled={!ready} title="Video quality preference" className="max-w-[112px] rounded-xl border border-white/10 bg-[#151520] px-2.5 py-3 text-xs text-slate-200">{[...new Set([...availableQualities, "highres", "hd2880", "hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "small", "tiny"])].map(value => <option key={value} value={value}>{qualityLabels[value] ?? value}</option>)}</select><Gauge size={16} className="text-slate-500"/><label htmlFor="playback-rate" className="sr-only">Playback speed</label><select id="playback-rate" value={rate} onChange={event => changeRate(Number(event.target.value))} disabled={!ready} className="rounded-xl border border-white/10 bg-[#151520] px-3 py-3 text-xs text-slate-200">{rates.map(value => <option key={value} value={value}>{value}x</option>)}</select><button onClick={pinPlayer} disabled={!ready} aria-label="Pin player across pages" title="সব পেজে পিন করুন" className="inline-flex items-center gap-2 rounded-xl border border-violet-300/30 bg-violet-500/15 px-3 py-3 text-xs font-semibold text-violet-100 hover:bg-violet-500/25 disabled:opacity-40"><Pin size={16}/> <span className="hidden sm:inline">Pin</span></button><button onClick={fullscreen} disabled={!ready} aria-label="Fullscreen" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><Maximize size={17}/></button></div>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3 text-xs text-slate-500"><span>{saving ? "Saving progress…" : "Progress saves automatically"}</span><span className="inline-flex items-center gap-1">{ready && <Check size={13} className="text-emerald-400"/>}Resume enabled · YouTube may adjust quality</span></div>
             <div className="mt-3 rounded-xl border border-amber-300/10 bg-amber-300/[.04] px-3 py-2"><p className="text-[11px] leading-5 text-amber-100/80">{qualityNote} YouTube’s embedded player does not provide a guaranteed quality lock.</p></div>
