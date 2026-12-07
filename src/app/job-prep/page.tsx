@@ -25,6 +25,8 @@ type Attempt = {
   id: string; exam_title: string; total_questions: number; correct_count: number;
   wrong_count: number; skipped_count: number; final_score: number; completed_at: string;
 };
+type LiveExam = { id:string; title:string; description:string; exam_category:string; status:string; starts_at:string; ends_at:string; duration_minutes:number; negative_mark:number; question_ids:string[]; max_participants:number|null };
+type Leader = { rank:number; display_name:string; exams_completed:number; total_score:number; best_score:number };
 
 const db = () => createClient() as any;
 const formatTime = (seconds: number) => {
@@ -39,6 +41,18 @@ export default function JobPrepPage() {
   const [resources,setResources] = useState<Resource[]>([]);
   const [attempts,setAttempts] = useState<Attempt[]>([]);
   const [bookmarks,setBookmarks] = useState<string[]>([]);
+  const [liveExams,setLiveExams] = useState<LiveExam[]>([]);
+  const [registrations,setRegistrations] = useState<string[]>([]);
+  const [leaders,setLeaders] = useState<Leader[]>([]);
+  const [eventTitle,setEventTitle] = useState("");
+  const [eventDescription,setEventDescription] = useState("");
+  const [eventCategory,setEventCategory] = useState("BCS");
+  const [eventStarts,setEventStarts] = useState("");
+  const [eventEnds,setEventEnds] = useState("");
+  const [eventDuration,setEventDuration] = useState(60);
+  const [eventQuestionCount,setEventQuestionCount] = useState(100);
+  const [eventNegative,setEventNegative] = useState(0.25);
+  const [eventTitleOverride,setEventTitleOverride] = useState("");
   const [loading,setLoading] = useState(true);
   const [tab,setTab] = useState<"overview"|"practice"|"exam"|"pdf"|"history"|"admin">("overview");
   const [subject,setSubject] = useState("All");
@@ -72,12 +86,15 @@ export default function JobPrepPage() {
       const {data:{user},error:authError}=await client.auth.getUser();
       if(authError||!user) { window.location.href="/login"; return; }
       setUserId(user.id);
-      const [profileRes,questionRes,resourceRes,attemptRes,bookmarkRes]=await Promise.all([
+      const [profileRes,questionRes,resourceRes,attemptRes,bookmarkRes,examRes,registrationRes,leaderRes]=await Promise.all([
         client.from("profiles").select("role").eq("id",user.id).maybeSingle(),
         client.from("job_questions").select("id,subject,topic,difficulty,question,options,source_label,exam_year").eq("is_published",true).order("subject").limit(500),
         client.from("job_resources").select("id,title,category,description,resource_type,file_url,exam_name,published_year").eq("is_published",true).order("created_at",{ascending:false}),
         client.from("job_exam_attempts").select("id,exam_title,total_questions,correct_count,wrong_count,skipped_count,final_score,completed_at").order("completed_at",{ascending:false}).limit(10),
-        client.from("job_question_bookmarks").select("question_id")
+        client.from("job_question_bookmarks").select("question_id"),
+        client.from("job_exams").select("id,title,description,exam_category,status,starts_at,ends_at,duration_minutes,negative_mark,question_ids,max_participants").neq("status","draft").order("starts_at",{ascending:true}),
+        client.from("job_exam_registrations").select("exam_id"),
+        client.rpc("get_job_leaderboard",{limit_count:50})
       ]);
       if(profileRes.error) throw profileRes.error;
       setRole(profileRes.data?.role??"student");
@@ -85,10 +102,16 @@ export default function JobPrepPage() {
       if(resourceRes.error) throw resourceRes.error;
       if(attemptRes.error) throw attemptRes.error;
       if(bookmarkRes.error) throw bookmarkRes.error;
+      if(examRes.error) throw examRes.error;
+      if(registrationRes.error) throw registrationRes.error;
+      if(leaderRes.error) throw leaderRes.error;
       setQuestions((questionRes.data??[]) as Question[]);
       setResources((resourceRes.data??[]) as Resource[]);
       setAttempts((attemptRes.data??[]) as Attempt[]);
       setBookmarks((bookmarkRes.data??[]).map((x:any)=>x.question_id));
+      setLiveExams((examRes.data??[]) as LiveExam[]);
+      setRegistrations((registrationRes.data??[]).map((x:any)=>x.exam_id));
+      setLeaders((leaderRes.data??[]) as Leader[]);
     } catch(e) { toast.error(e instanceof Error?e.message:"ডেটা লোড করা যায়নি"); }
     finally { setLoading(false); }
   },[]);
@@ -144,7 +167,7 @@ export default function JobPrepPage() {
         method:"POST",
         headers:{"Content-Type":"application/json"},
         body:JSON.stringify({
-          exam_title:mode==="full"?"BCS Full Model Test":mode==="timed"?"Timed Job Exam":"Practice Session",
+          exam_title:eventTitleOverride||(mode==="full"?"BCS Full Model Test":mode==="timed"?"Timed Job Exam":"Practice Session"),
           exam_mode:mode,
           negative_mark:negative,
           time_taken_seconds:used,
@@ -154,6 +177,7 @@ export default function JobPrepPage() {
       const payload=await response.json() as {error?:string;summary?:ResultSummary;details?:ResultDetail[]};
       if(!response.ok||!payload.summary||!payload.details) throw new Error(payload.error??"Could not submit exam.");
       setResultSummary(payload.summary);
+      setEventTitleOverride("");
       setResultDetails(Object.fromEntries(payload.details.map(item=>[item.question_id,item])));
       setSubmitted(true);
       toast.success(auto?"সময় শেষ—পরীক্ষা জমা হয়েছে":"পরীক্ষার ফলাফল সংরক্ষিত হয়েছে");
@@ -189,8 +213,46 @@ export default function JobPrepPage() {
     setAdminQuestion("");setAdminOptions(["","","",""]);setAdminExplanation("");toast.success("MCQ যোগ হয়েছে");await loadData();
   }
 
+
+  async function registerForExam(exam:LiveExam){
+    if(registrations.includes(exam.id)){toast.info("আপনি ইতিমধ্যে রেজিস্টার করেছেন");return;}
+    const {error}=await db().from("job_exam_registrations").insert({exam_id:exam.id,user_id:userId});
+    if(error){toast.error(error.message);return;}
+    setRegistrations(old=>[...old,exam.id]);toast.success("পরীক্ষার জন্য রেজিস্ট্রেশন সম্পন্ন");await loadData();
+  }
+
+  async function joinScheduledExam(exam:LiveExam){
+    const now=Date.now();
+    if(now<new Date(exam.starts_at).getTime()){toast.error("পরীক্ষা এখনো শুরু হয়নি");return;}
+    if(now>=new Date(exam.ends_at).getTime()){toast.error("এই পরীক্ষার সময় শেষ হয়েছে");return;}
+    if(!registrations.includes(exam.id)){await registerForExam(exam);}
+    const selected=exam.question_ids.map(id=>questions.find(q=>q.id===id)).filter(Boolean) as Question[];
+    if(!selected.length){toast.error("এই পরীক্ষার প্রশ্ন পাওয়া যায়নি");return;}
+    setExamQuestions(selected);setAnswers({});setCurrent(0);setMode("timed");
+    setDuration(exam.duration_minutes);setNegative(Number(exam.negative_mark));
+    setRemaining(Math.max(1,Math.min(exam.duration_minutes*60,Math.floor((new Date(exam.ends_at).getTime()-now)/1000))));
+    setStartedAt(Date.now());setSubmitted(false);setResultSummary(null);setResultDetails({});
+    setEventTitleOverride(exam.title);setTab("exam");
+  }
+
+  async function createScheduledExam(){
+    if(!eventTitle.trim()||!eventStarts||!eventEnds){toast.error("পরীক্ষার নাম ও সময় পূরণ করুন");return;}
+    const start=new Date(eventStarts),end=new Date(eventEnds);
+    if(Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<=start){toast.error("পরীক্ষার শেষ সময় শুরুর সময়ের পরে হতে হবে");return;}
+    const chosen=questions.slice(0,Math.min(eventQuestionCount,questions.length)).map(q=>q.id);
+    if(chosen.length<1){toast.error("প্রশ্নব্যাংকে প্রশ্ন নেই");return;}
+    const {error}=await db().from("job_exams").insert({
+      title:eventTitle.trim(),description:eventDescription.trim(),exam_category:eventCategory,
+      status:"upcoming",starts_at:start.toISOString(),ends_at:end.toISOString(),
+      duration_minutes:eventDuration,negative_mark:eventNegative,question_ids:chosen,created_by:userId
+    });
+    if(error){toast.error(error.message);return;}
+    setEventTitle("");setEventDescription("");setEventStarts("");setEventEnds("");
+    toast.success("নতুন পরীক্ষা প্রকাশিত হয়েছে");await loadData();
+  }
+
   const activeQuestion=examQuestions[current];
-  const nav=[["overview","Overview",LayoutDashboard],["practice","MCQ Practice",ListChecks],["exam","Timed Exam",Timer],["pdf","Job Solution PDFs",FileText],["history","My Results",Trophy]] as const;
+  const nav=[["overview","Overview",LayoutDashboard],["practice","MCQ Practice",ListChecks],["exam","Timed Exam",Timer],["events","Live & Upcoming",Clock3],["leaderboard","Global Leaderboard",Trophy],["pdf","Job Solution PDFs",FileText],["history","My Results",Trophy],...(role==="admin"?[["admin","Admin Panel",ShieldCheck] as const]:[])] as const;
   if(loading)return <main className="min-h-screen grid-bg grid place-items-center text-slate-300"><LoaderCircle className="animate-spin mr-2" size={22}/> Master Edition প্রস্তুত হচ্ছে...</main>;
 
   return <main className="min-h-screen grid-bg text-slate-100">
@@ -240,6 +302,14 @@ export default function JobPrepPage() {
         </>}
       </section>}
 
+
+      {tab==="events"&&<section className="space-y-5">
+        <div><h2 className="text-xl font-bold">Live & Upcoming Exams</h2><p className="mt-1 text-sm text-slate-500">নির্ধারিত সময় অনুযায়ী পরীক্ষায় রেজিস্ট্রেশন ও অংশগ্রহণ করুন</p></div>
+        {liveExams.length===0?<div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-sm text-slate-500">এখনো কোনো লাইভ বা আসন্ন পরীক্ষা প্রকাশিত হয়নি।</div>:<div className="grid gap-4 lg:grid-cols-2">{liveExams.map(exam=>{const now=Date.now(),start=new Date(exam.starts_at).getTime(),end=new Date(exam.ends_at).getTime(),isLive=now>=start&&now<end,isOver=now>=end;return <article key={exam.id} className="rounded-2xl border border-white/10 bg-white/[.035] p-5"><div className="flex items-center justify-between gap-3"><span className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-200">{exam.exam_category}</span><span className={"rounded-full px-3 py-1 text-xs font-bold "+(isLive?"bg-emerald-400/15 text-emerald-200":isOver?"bg-slate-500/15 text-slate-400":"bg-amber-400/15 text-amber-200")}>{isLive?"LIVE NOW":isOver?"COMPLETED":"UPCOMING"}</span></div><h3 className="mt-4 text-lg font-bold">{exam.title}</h3><p className="mt-2 text-sm text-slate-400">{exam.description||"প্রস্তুতিমূলক অনলাইন পরীক্ষা"}</p><div className="mt-4 grid grid-cols-2 gap-3 text-xs text-slate-400"><p>শুরু: {new Date(exam.starts_at).toLocaleString("bn-BD")}</p><p>শেষ: {new Date(exam.ends_at).toLocaleString("bn-BD")}</p><p>{exam.question_ids.length} টি প্রশ্ন</p><p>{exam.duration_minutes} মিনিট · ভুলে -{exam.negative_mark}</p></div><div className="mt-5 flex flex-wrap gap-2">{isLive?<button onClick={()=>void joinScheduledExam(exam)} className="rounded-xl bg-emerald-500 px-4 py-2.5 text-xs font-bold">Join Live Exam</button>:!isOver?<button onClick={()=>void registerForExam(exam)} disabled={registrations.includes(exam.id)} className="rounded-xl border border-cyan-300/30 bg-cyan-400/10 px-4 py-2.5 text-xs font-bold text-cyan-100 disabled:opacity-60">{registrations.includes(exam.id)?"Registered ✓":"Register Now"}</button>:<span className="rounded-xl bg-white/5 px-4 py-2.5 text-xs text-slate-500">পরীক্ষা শেষ</span>}</div></article>})}</div>}
+      </section>}
+
+      {tab==="leaderboard"&&<section className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><div className="mb-5 flex items-center justify-between"><div><h2 className="text-xl font-bold">Global Leaderboard</h2><p className="mt-1 text-sm text-slate-500">সকল শিক্ষার্থীর সংরক্ষিত পরীক্ষার মোট স্কোর অনুযায়ী র‍্যাংকিং</p></div><Trophy className="text-amber-300" size={24}/></div>{leaders.length===0?<p className="py-8 text-center text-sm text-slate-500">লিডারবোর্ডে এখনো কোনো ফলাফল নেই। প্রথম পরীক্ষা দিন!</p>:<div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="text-xs text-slate-500"><tr><th className="p-3">Rank</th><th className="p-3">শিক্ষার্থী</th><th className="p-3">পরীক্ষা</th><th className="p-3">মোট স্কোর</th><th className="p-3">সেরা</th></tr></thead><tbody>{leaders.map(item=><tr key={item.rank} className="border-t border-white/5"><td className="p-3 font-bold text-amber-200">#{item.rank}</td><td className="p-3 font-semibold">{item.display_name}</td><td className="p-3 text-slate-400">{item.exams_completed}</td><td className="p-3 text-cyan-200">{Number(item.total_score).toFixed(2)}</td><td className="p-3 text-emerald-200">{Number(item.best_score).toFixed(2)}</td></tr>)}</tbody></table></div>}</section>}
+
       {tab==="pdf"&&<section><div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold">Job Solution PDF Library</h2><p className="mt-1 text-sm text-slate-500">BCS, bank, primary, NTRCA and other job preparation materials</p></div><span className="rounded-full bg-white/5 px-3 py-2 text-xs text-slate-400">{resources.length} resources</span></div>{resources.length===0?<div className="rounded-2xl border border-dashed border-white/15 p-12 text-center"><FileText className="mx-auto mb-3 text-slate-500" size={30}/><p className="font-semibold">PDF library is ready</p><p className="mt-2 text-sm text-slate-500">Admin panel থেকে বৈধ PDF লিংক যোগ করলে এখানে দেখা যাবে।</p></div>:<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{resources.map(r=><article key={r.id} className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-rose-400/10 text-rose-200"><FileText size={20}/></div><p className="text-xs font-bold uppercase tracking-wider text-violet-200">{r.category} {r.published_year??""}</p><h3 className="mt-2 font-bold">{r.title}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-slate-500">{r.description||r.exam_name||"Job preparation resource"}</p><a href={r.file_url} target="_blank" rel="noreferrer" className="mt-5 flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-xs font-semibold hover:bg-white/5"><Download size={15}/> Open / Download PDF</a></article>)}</div>}</section>}
 
       {tab==="history"&&<section className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><h2 className="mb-5 text-xl font-bold">My Exam History</h2>{attempts.length===0?<p className="text-sm text-slate-500">আপনার পরীক্ষার ফলাফল এখানে সংরক্ষিত হবে।</p>:<div className="space-y-3">{attempts.map(a=><div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-4"><div><p className="font-semibold">{a.exam_title}</p><p className="mt-1 text-xs text-slate-500">{new Date(a.completed_at).toLocaleString()}</p><p className="mt-1 text-xs text-slate-500">{a.correct_count} correct · {a.wrong_count} wrong · {a.skipped_count} skipped</p></div><p className="text-xl font-black text-cyan-200">{Number(a.final_score).toFixed(2)}<span className="text-xs text-slate-500"> / {a.total_questions}</span></p></div>)}</div>}</section>}
@@ -247,6 +317,8 @@ export default function JobPrepPage() {
       {tab==="admin"&&<section id="admin" className="space-y-5">{role!=="admin"?<div className="rounded-2xl border border-amber-300/20 bg-amber-400/5 p-7 text-center"><LockKeyhole className="mx-auto mb-3 text-amber-200" size={30}/><h2 className="text-lg font-bold">Admin access required</h2><p className="mx-auto mt-2 max-w-lg text-sm text-slate-400">এই প্যানেলটি ডাটাবেস-নির্ধারিত admin role দিয়ে সুরক্ষিত। সাধারণ student account দিয়ে প্রশ্ন বা রিসোর্স প্রকাশ করা যাবে না।</p></div>:<>
         <div><h2 className="text-xl font-bold">Master Admin Panel</h2><p className="mt-1 text-sm text-slate-500">Question bank ও PDF resources পরিচালনা করুন</p></div>
         <div className="grid gap-5 lg:grid-cols-2">
+          <form onSubmit={e=>{e.preventDefault();void createScheduledExam();}} className="space-y-3 rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-5"><h3 className="font-bold">Create Live / Upcoming Exam</h3><input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="পরীক্ষার নাম" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><textarea value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="পরীক্ষার বিবরণ" className="min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><div className="grid gap-3 sm:grid-cols-2"><select value={eventCategory} onChange={e=>setEventCategory(e.target.value)} className="rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{["BCS","Bank","Primary","NTRCA","Ministry","Other"].map(x=><option key={x}>{x}</option>)}</select><select value={eventQuestionCount} onChange={e=>setEventQuestionCount(Number(e.target.value))} className="rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{[10,20,25,50,100].map(n=><option key={n} value={n}>{n} প্রশ্ন</option>)}</select><label className="text-xs text-slate-400">শুরুর সময়<input required type="datetime-local" value={eventStarts} onChange={e=>setEventStarts(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">শেষ সময়<input required type="datetime-local" value={eventEnds} onChange={e=>setEventEnds(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">সময় (মিনিট)<input type="number" min="1" max="300" value={eventDuration} onChange={e=>setEventDuration(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/></label><label className="text-xs text-slate-400">নেগেটিভ মার্কিং<select value={eventNegative} onChange={e=>setEventNegative(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"><option value={0}>0</option><option value={0.25}>0.25</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></label></div><p className="text-xs text-slate-500">প্রশ্নব্যাংকের প্রথম নির্বাচিত সংখ্যক প্রকাশিত প্রশ্ন দিয়ে পরীক্ষা তৈরি হবে।</p><button className="w-full rounded-xl bg-emerald-500 p-3 text-sm font-bold">Publish Scheduled Exam</button></form>
+
           <form onSubmit={e=>{e.preventDefault();void addQuestion();}} className="space-y-3 rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="font-bold">Add MCQ Question</h3><select value={adminSubject} onChange={e=>setAdminSubject(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{subjects.filter(x=>x!=="All").map(x=><option key={x}>{x}</option>)}</select><textarea value={adminQuestion} onChange={e=>setAdminQuestion(e.target.value)} placeholder="প্রশ্ন লিখুন..." className="min-h-24 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/>{adminOptions.map((x,i)=><div key={i} className="flex gap-2"><input value={x} onChange={e=>setAdminOptions(old=>old.map((v,j)=>j===i?e.target.value:v))} placeholder={"Option "+String.fromCharCode(65+i)} className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><input type="radio" checked={adminAnswer===i} onChange={()=>setAdminAnswer(i)} aria-label={"Correct answer "+(i+1)} className="accent-violet-400"/></div>)}<textarea value={adminExplanation} onChange={e=>setAdminExplanation(e.target.value)} placeholder="ব্যাখ্যা (ঐচ্ছিক)" className="min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><button className="w-full rounded-xl bg-violet-500 p-3 text-sm font-bold">Publish question</button></form>
           <form onSubmit={e=>{e.preventDefault();void addResource();}} className="space-y-3 rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="font-bold">Add PDF / Job Solution</h3><input value={adminTitle} onChange={e=>setAdminTitle(e.target.value)} placeholder="PDF title" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><select value={adminCategory} onChange={e=>setAdminCategory(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{["BCS","Bank","Primary","NTRCA","Ministry","Other"].map(x=><option key={x}>{x}</option>)}</select><input type="url" value={adminUrl} onChange={e=>setAdminUrl(e.target.value)} placeholder="Public PDF URL (https://...)" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><p className="text-xs leading-5 text-slate-500">নিরাপত্তার জন্য এখানে সরাসরি ফাইল আপলোড নয়; অনুমোদিত public PDF URL যুক্ত করুন। পরে Supabase Storage সংযোগ করে native upload যোগ করা যাবে।</p><button className="w-full rounded-xl border border-cyan-300/30 bg-cyan-400/10 p-3 text-sm font-bold text-cyan-100">Publish resource</button></form>
         </div>
