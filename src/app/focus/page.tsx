@@ -45,6 +45,7 @@ export default function FocusStudioPage() {
   const [calcOp, setCalcOp] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
   const completedRef = useRef(false);
+  const clockPanelRef = useRef<HTMLDivElement>(null);
   const theme = themes[themeIndex] || themes[0];
 
   useEffect(() => {
@@ -158,9 +159,9 @@ export default function FocusStudioPage() {
   }
   async function toggleFullscreen() {
     try {
-      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      if (!document.fullscreenElement) await clockPanelRef.current?.requestFullscreen();
       else await document.exitFullscreen();
-    } catch { toast.error("Fullscreen is not supported by this browser."); }
+    } catch { toast.error("Clock fullscreen is not supported by this browser."); }
   }
   function addTask(e: React.FormEvent) { e.preventDefault(); const text = taskText.trim(); if (!text) return; setTasks(v => [{ id: safeId(), text, done: false }, ...v]); setTaskText(""); }
   function addCard(e: React.FormEvent) { e.preventDefault(); if (!front.trim() || !back.trim()) return; setCards(v => [...v, { id: safeId(), front: front.trim(), back: back.trim() }]); setFront(""); setBack(""); toast.success("Flashcard saved."); }
@@ -190,13 +191,28 @@ export default function FocusStudioPage() {
         <Link href="/study-tools" className="inline-flex items-center gap-2 text-sm text-slate-400 transition hover:text-white"><ArrowLeft size={16}/> Study Tools</Link>
         <div className="flex items-center gap-2">
           <button onClick={() => setSound(v => !v)} className="rounded-xl border border-white/10 bg-white/5 p-2.5 text-slate-300 hover:bg-white/10" title={sound ? "Mute completion sound" : "Enable completion sound"}>{sound ? <Volume2 size={18}/> : <VolumeX size={18}/>}</button>
-          <button onClick={toggleFullscreen} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-slate-300 hover:bg-white/10">{full ? <Minimize2 size={17}/> : <Maximize2 size={17}/>}<span className="hidden sm:inline">{full ? "Exit fullscreen" : "Full page"}</span></button>
         </div>
       </div>
 
       <header className="mb-7 grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
         <div><p className="text-xs font-bold uppercase tracking-[.28em]" style={{ color: theme.accent }}>STUDYTUBE • FOCUS LAB</p><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Make time <span style={{ color: theme.accent }}>count.</span></h1><p className="mt-2 max-w-xl text-sm text-slate-400">A colorful, distraction-light space for deep work, mindful breaks and active recall.</p></div>
-        <div className="rounded-2xl border border-white/10 bg-white/[.045] px-5 py-3 text-right shadow-2xl backdrop-blur-xl"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your local time</p><p className="font-mono text-2xl font-bold tracking-wider tabular-nums sm:text-3xl" style={{ color: theme.accent }}>{clockTime}</p><p className="text-xs text-slate-500">{clockDate}</p></div>
+        <div ref={clockPanelRef} className="relative rounded-2xl border border-white/10 bg-[#0c0d1b] px-5 py-3 text-right shadow-2xl backdrop-blur-xl [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:flex-col [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen]:gap-6 [&:fullscreen]:bg-[#080914] [&:fullscreen]:text-center">
+          <button onClick={toggleFullscreen} className="mb-2 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-white/10"><Maximize2 size={13}/>{full ? "Exit clock fullscreen" : "Clock fullscreen"}</button>
+          <p className="text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your local time</p>
+          <div className="relative mx-auto mt-3 grid h-48 w-48 place-items-center sm:h-56 sm:w-56">
+            <div className="absolute inset-0 rounded-full blur-2xl opacity-25 animate-pulse" style={{ background: theme.ring }}/>
+            <svg viewBox="0 0 200 200" className="absolute inset-0 h-full w-full -rotate-90">
+              <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="7"/>
+              <circle cx="100" cy="100" r="88" fill="none" stroke={theme.ring} strokeWidth="7" strokeLinecap="round" strokeDasharray={String(2*Math.PI*88)} strokeDashoffset={String(2*Math.PI*88*(1-clock.getMinutes()/60))} className="transition-all duration-500"/>
+              <circle cx="100" cy="100" r="72" fill="none" stroke="rgba(255,255,255,.055)" strokeWidth="2" strokeDasharray="3 7"/>
+              <circle cx="100" cy="100" r="65" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="5"/>
+              <circle cx="100" cy="100" r="65" fill="none" stroke={theme.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={String(2*Math.PI*65)} strokeDashoffset={String(2*Math.PI*65*(1-clock.getSeconds()/60))} className="transition-all duration-200"/>
+            </svg>
+            <div className="relative text-center"><p className="font-mono text-3xl font-black tracking-tight tabular-nums sm:text-4xl" style={{ color: theme.accent }}>{clockTime}</p><p className="mt-2 text-[10px] uppercase tracking-[.2em] text-slate-500">Hour · Minute · Second</p></div>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">{clockDate}</p>
+          <div className="mt-3 flex justify-center gap-4 text-[10px] font-semibold uppercase tracking-widest"><span style={{color:theme.ring}}>● Minute</span><span style={{color:theme.accent}}>● Second</span></div>
+        </div>
       </header>
 
       <section className="grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
@@ -207,12 +223,18 @@ export default function FocusStudioPage() {
             {(["focus","short","long"] as const).map(m => <button key={m} onClick={() => chooseMode(m)} className="rounded-xl px-4 py-2.5 text-sm font-semibold transition-all" style={mode === m ? { background: theme.ring, color: "#fff", boxShadow: "0 8px 28px " + theme.glow } : { background: "rgba(255,255,255,.055)", color: "#a1a1aa" }}>{modeNames[m]}</button>)}
             <button onClick={() => setCustomMinutes(Math.round(duration / 60))} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 hover:bg-white/10">Custom</button>
           </div>
-          <div className="relative mx-auto my-7 grid w-full max-w-[330px] place-items-center">
-            <div className="absolute inset-0 rounded-full blur-2xl opacity-25" style={{ background: theme.ring }} />
-            <div className="relative grid aspect-square w-full place-items-center rounded-full p-[9px]" style={{ background: "conic-gradient(from -90deg, " + theme.ring + " " + progress + "%, rgba(255,255,255,.075) " + progress + "%)", boxShadow: "0 0 55px " + theme.glow }}>
-              <div className="grid h-full w-full place-items-center rounded-full border border-white/10 bg-[#0c0d1b]">
-                <div className="text-center"><div className="mb-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}><span className={"h-2 w-2 rounded-full " + (running ? "animate-pulse" : "")} style={{ background: theme.accent }}/>{running ? "In the zone" : modeNames[mode]}</div><p className="font-mono text-6xl font-black tracking-tight tabular-nums sm:text-7xl">{fmt(remaining)}</p><p className="mt-2 text-xs text-slate-500">{Math.floor(progress)}% completed · {Math.ceil(remaining / 60)} min left</p></div>
-              </div>
+          <div className="relative mx-auto my-7 grid w-full max-w-[350px] place-items-center">
+            <div className="absolute inset-0 rounded-full blur-3xl opacity-25 animate-pulse" style={{ background: theme.ring }}/>
+            <div className="relative grid aspect-square w-full place-items-center">
+              <svg viewBox="0 0 300 300" className="absolute inset-0 h-full w-full -rotate-90">
+                <defs><linearGradient id="focusMinuteGradient"><stop offset="0%" stopColor={theme.ring}/><stop offset="100%" stopColor={theme.accent}/></linearGradient><linearGradient id="focusSecondGradient"><stop offset="0%" stopColor="#22d3ee"/><stop offset="100%" stopColor="#f0abfc"/></linearGradient></defs>
+                <circle cx="150" cy="150" r="132" fill="none" stroke="rgba(255,255,255,.07)" strokeWidth="11"/>
+                <circle cx="150" cy="150" r="132" fill="none" stroke="url(#focusMinuteGradient)" strokeWidth="11" strokeLinecap="round" strokeDasharray={String(2*Math.PI*132)} strokeDashoffset={String(2*Math.PI*132*(1-Math.min(1,remaining/Math.max(1,duration))))} className="transition-all duration-500"/>
+                <circle cx="150" cy="150" r="108" fill="none" stroke="rgba(255,255,255,.055)" strokeWidth="2" strokeDasharray="2 8"/>
+                <circle cx="150" cy="150" r="91" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="9"/>
+                <circle cx="150" cy="150" r="91" fill="none" stroke="url(#focusSecondGradient)" strokeWidth="9" strokeLinecap="round" strokeDasharray={String(2*Math.PI*91)} strokeDashoffset={String(2*Math.PI*91*(1-(remaining%60)/60))} className="transition-all duration-200"/>
+              </svg>
+              <div className="relative text-center"><div className="mb-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}><span className={"h-2 w-2 rounded-full " + (running ? "animate-pulse" : "")} style={{ background: theme.accent }}/>{running ? "In the zone" : modeNames[mode]}</div><p className="font-mono text-6xl font-black tracking-tight tabular-nums sm:text-7xl">{fmt(remaining)}</p><p className="mt-2 text-xs text-slate-500">{Math.floor(progress)}% completed · {Math.ceil(remaining / 60)} min left</p><div className="mt-3 flex justify-center gap-4 text-[10px] font-bold uppercase tracking-widest"><span style={{color:theme.ring}}>● Minutes</span><span className="text-cyan-300">● Seconds</span></div></div>
             </div>
           </div>
           <div className="relative flex flex-wrap items-center justify-center gap-3"><button onClick={toggleTimer} className="inline-flex min-w-40 items-center justify-center gap-2 rounded-2xl px-7 py-4 text-sm font-extrabold text-white transition hover:scale-[1.03] active:scale-95" style={{ background: theme.ring, boxShadow: "0 10px 32px " + theme.glow }}>{running ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}{running ? "Pause session" : "Start session"}</button><button onClick={resetTimer} className="rounded-2xl border border-white/10 bg-white/[.06] p-4 text-slate-300 transition hover:bg-white/10" title="Reset timer"><RotateCcw size={19}/></button></div>
