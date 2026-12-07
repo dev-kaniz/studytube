@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
 
     const [{ data: previousHistory, error: previousHistoryError }, { data: profile, error: profileError }] = await Promise.all([
       supabase.from("watch_history").select("watched_seconds").eq("user_id", user.id).eq("video_id", videoId).maybeSingle(),
-      supabase.from("profiles").select("timezone").eq("id", user.id).maybeSingle()
+      supabase.from("profiles").select("timezone,daily_goal_minutes").eq("id", user.id).maybeSingle()
     ]);
     if (previousHistoryError) throw previousHistoryError;
     if (profileError) throw profileError;
@@ -68,21 +68,16 @@ export async function POST(request: NextRequest) {
     const newlyWatchedSeconds = Math.max(0, watchedSeconds - previousWatchedSeconds);
     const completed = body.completed === true || (durationSeconds !== null && durationSeconds > 0 && positionSeconds >= durationSeconds * 0.95);
     const now = new Date();
-    const requestedDate = body.sessionDate?.trim() ?? "";
-    const parsedRequestedDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate)
-      ? new Date(requestedDate + "T00:00:00.000Z")
-      : null;
-    const validRequestedDate = Boolean(parsedRequestedDate && Number.isFinite(parsedRequestedDate.getTime())
-      && parsedRequestedDate.toISOString().slice(0, 10) === requestedDate);
     let sessionDate: string;
-    if (validRequestedDate) {
-      sessionDate = requestedDate;
-    } else {
-      try {
-        sessionDate = new Intl.DateTimeFormat("en-CA", { timeZone: profile?.timezone || "UTC" }).format(now);
-      } catch {
-        sessionDate = now.toISOString().slice(0, 10);
-      }
+    try {
+      sessionDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: profile?.timezone || "Asia/Dhaka",
+        year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(now);
+    } catch {
+      sessionDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit"
+      }).format(now);
     }
 
     const { error: historyError } = await supabase.from("watch_history").upsert({
@@ -116,12 +111,15 @@ export async function POST(request: NextRequest) {
       if (dailySessionsError) throw dailySessionsError;
       const completedMinutes = Math.floor((dailySessions ?? []).reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
       const { data: goal, error: goalLookupError } = await supabase.from("study_goals")
-        .select("id").eq("user_id", user.id).eq("goal_date", sessionDate).maybeSingle();
+        .select("target_minutes").eq("user_id", user.id).eq("goal_date", sessionDate).maybeSingle();
       if (goalLookupError) throw goalLookupError;
-      if (goal) {
-        const { error: goalError } = await supabase.from("study_goals").update({ completed_minutes: completedMinutes }).eq("id", goal.id);
-        if (goalError) throw goalError;
-      }
+      const { error: goalError } = await supabase.from("study_goals").upsert({
+        user_id: user.id,
+        goal_date: sessionDate,
+        target_minutes: goal?.target_minutes ?? profile?.daily_goal_minutes ?? 60,
+        completed_minutes: completedMinutes
+      }, { onConflict: "user_id,goal_date" });
+      if (goalError) throw goalError;
     }
 
     return NextResponse.json({ success: true, videoId, positionSeconds, completed, newlyWatchedSeconds });
