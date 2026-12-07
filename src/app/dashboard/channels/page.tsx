@@ -162,9 +162,11 @@ export default function ChannelExplorerPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ input: value })
         });
-        const payload = await response.json() as { error?: string; channel?: { id: string; title: string }; syncedVideos?: number; syncedPlaylists?: number };
+        const payload = await response.json() as { error?: string; channel?: { id: string; title: string }; syncedVideos?: number; syncedPlaylists?: number; nextPageToken?: string | null };
         if (!response.ok || !payload.channel) throw new Error(payload.error ?? "Could not add channel.");
         toast.success("Added " + payload.channel.title + " · " + (payload.syncedVideos ?? 0) + " videos · " + (payload.syncedPlaylists ?? 0) + " playlists synced");
+        if (payload.nextPageToken) localStorage.setItem("studytube-channel-page-" + payload.channel.id, payload.nextPageToken);
+        else localStorage.removeItem("studytube-channel-page-" + payload.channel.id);
         setInput("");
         await loadChannels();
         setSelectedId(payload.channel.id);
@@ -188,6 +190,8 @@ export default function ChannelExplorerPage() {
       });
       const payload = await response.json() as { error?: string; syncedVideos?: number; syncedPlaylists?: number; nextPageToken?: string | null };
       if (!response.ok) throw new Error(payload.error ?? "Refresh failed.");
+      if (payload.nextPageToken) localStorage.setItem("studytube-channel-page-" + selectedId, payload.nextPageToken);
+      else localStorage.removeItem("studytube-channel-page-" + selectedId);
       toast.success("Channel refreshed · " + (payload.syncedVideos ?? 0) + " videos · " + (payload.syncedPlaylists ?? 0) + " playlists synced");
       await loadChannels();
       await loadContent(selectedId);
