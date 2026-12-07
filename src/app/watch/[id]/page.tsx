@@ -271,6 +271,17 @@ export default function WatchPage() {
     setRate(next);
   }
 
+  function changeQuality(next: string) {
+    const player = playerRef.current;
+    if (!player?.setPlaybackQuality) {
+      toast.info("YouTube is controlling video quality automatically on this device.");
+      return;
+    }
+    player.setPlaybackQuality(next);
+    setQuality(next);
+    toast.success(next === "default" ? "Video quality set to Auto" : "Quality preference: " + (qualityLabels[next] ?? next));
+  }
+
   function toggleMute() {
     const player = playerRef.current;
     if (!player) return;
