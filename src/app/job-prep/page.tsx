@@ -78,6 +78,12 @@ export default function JobPrepPage() {
   const [adminAnswer,setAdminAnswer] = useState(0);
   const [adminExplanation,setAdminExplanation] = useState("");
   const [adminSubject,setAdminSubject] = useState("বাংলাদেশ বিষয়াবলি");
+  const [adminTopic,setAdminTopic] = useState("");
+  const [adminDifficulty,setAdminDifficulty] = useState<"easy"|"medium"|"hard">("medium");
+  const [questionBuilderMode,setQuestionBuilderMode] = useState<"single"|"bulk">("single");
+  const [bulkText,setBulkText] = useState("");
+  const [bulkPreview,setBulkPreview] = useState<Array<{subject:string;topic:string;question:string;options:string[];answer_index:number;explanation:string;difficulty:"easy"|"medium"|"hard"}>>([]);
+  const [bulkBusy,setBulkBusy] = useState(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -208,9 +214,46 @@ export default function JobPrepPage() {
 
   async function addQuestion(){
     if(!adminQuestion.trim()||adminOptions.some(x=>!x.trim())){toast.error("প্রশ্ন ও চারটি অপশন পূরণ করুন");return;}
-    const {error}=await db().from("job_questions").insert({subject:adminSubject,topic:adminSubject,question:adminQuestion.trim(),options:adminOptions,answer_index:adminAnswer,explanation:adminExplanation,difficulty:"medium",source_label:"Admin curated",is_published:true});
+    const {error}=await db().from("job_questions").insert({subject:adminSubject,topic:adminTopic.trim()||adminSubject,question:adminQuestion.trim(),options:adminOptions,answer_index:adminAnswer,explanation:adminExplanation.trim(),difficulty:adminDifficulty,source_label:"Admin curated",is_published:true});
     if(error){toast.error(error.message);return;}
-    setAdminQuestion("");setAdminOptions(["","","",""]);setAdminExplanation("");toast.success("MCQ যোগ হয়েছে");await loadData();
+    setAdminQuestion("");setAdminOptions(["","","",""]);setAdminExplanation("");setAdminTopic("");setAdminDifficulty("medium");
+    toast.success("প্রশ্ন সফলভাবে প্রকাশিত হয়েছে");await loadData();
+  }
+
+  function prepareBulkPreview(){
+    try{
+      const raw=bulkText.trim(); if(!raw){toast.error("প্রথমে প্রশ্নের ডেটা পেস্ট করুন");return;}
+      let rows:any[]=[];
+      if(raw.startsWith("[")) rows=JSON.parse(raw);
+      else {
+        const lines=raw.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
+        rows=lines.map(line=>{const c=line.split("|").map(x=>x.trim());if(c.length<8)throw new Error("প্রতিটি লাইনে | দিয়ে অন্তত ৮টি কলাম দিন");return {subject:c[0],topic:c[1],question:c[2],options:c.slice(3,7),answer:c[7],explanation:c[8]||"",difficulty:c[9]||"medium"};});
+        if(rows[0]&&String(rows[0].question||"").toLowerCase()==="question")rows.shift();
+      }
+      const parsed=rows.map((r:any,i:number)=>{
+        const opts=Array.isArray(r.options)?r.options:[r.option_a,r.option_b,r.option_c,r.option_d];
+        const a=r.answer_index??r.answer??r.correct_answer;
+        const ai=typeof a==="number"?a:(["A","B","C","D"].indexOf(String(a).trim().toUpperCase())>=0?["A","B","C","D"].indexOf(String(a).trim().toUpperCase()):Number(a)-1);
+        const d=String(r.difficulty||"medium").toLowerCase();
+        if(!r.question||!Array.isArray(opts)||opts.length!==4||opts.some((v:any)=>!String(v??"").trim())||![0,1,2,3].includes(ai))throw new Error((i+1)+" নম্বর প্রশ্নে তথ্য অসম্পূর্ণ বা সঠিক উত্তর ভুল");
+        return {subject:String(r.subject||adminSubject),topic:String(r.topic||r.subject||adminSubject),question:String(r.question).trim(),options:opts.map((v:any)=>String(v).trim()),answer_index:ai,explanation:String(r.explanation||""),difficulty:(["easy","medium","hard"].includes(d)?d:"medium") as "easy"|"medium"|"hard"};
+      });
+      if(!parsed.length)throw new Error("কোনো প্রশ্ন পাওয়া যায়নি");
+      setBulkPreview(parsed);toast.success(parsed.length+"টি প্রশ্ন যাচাই হয়েছে");
+    }catch(e){toast.error(e instanceof Error?e.message:"ডেটা পড়া যায়নি");}
+  }
+
+  async function publishBulkQuestions(){
+    if(!bulkPreview.length||bulkBusy)return;setBulkBusy(true);
+    try{
+      const client=db();
+      for(let i=0;i<bulkPreview.length;i+=50){
+        const {error}=await client.from("job_questions").insert(bulkPreview.slice(i,i+50).map(q=>({...q,source_label:"Admin bulk import",is_published:true})));
+        if(error)throw error;
+      }
+      toast.success(bulkPreview.length+"টি প্রশ্ন প্রকাশিত হয়েছে");setBulkText("");setBulkPreview([]);await loadData();
+    }catch(e){toast.error(e instanceof Error?e.message:"প্রশ্ন Import করা যায়নি");}
+    finally{setBulkBusy(false);}
   }
 
 
@@ -319,7 +362,22 @@ export default function JobPrepPage() {
         <div className="grid gap-5 lg:grid-cols-2">
           <form onSubmit={e=>{e.preventDefault();void createScheduledExam();}} className="space-y-3 rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-5"><h3 className="font-bold">Create Live / Upcoming Exam</h3><input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="পরীক্ষার নাম" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><textarea value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="পরীক্ষার বিবরণ" className="min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><div className="grid gap-3 sm:grid-cols-2"><select value={eventCategory} onChange={e=>setEventCategory(e.target.value)} className="rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{["BCS","Bank","Primary","NTRCA","Ministry","Other"].map(x=><option key={x}>{x}</option>)}</select><select value={eventQuestionCount} onChange={e=>setEventQuestionCount(Number(e.target.value))} className="rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{[10,20,25,50,100].map(n=><option key={n} value={n}>{n} প্রশ্ন</option>)}</select><label className="text-xs text-slate-400">শুরুর সময়<input required type="datetime-local" value={eventStarts} onChange={e=>setEventStarts(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">শেষ সময়<input required type="datetime-local" value={eventEnds} onChange={e=>setEventEnds(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">সময় (মিনিট)<input type="number" min="1" max="300" value={eventDuration} onChange={e=>setEventDuration(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/></label><label className="text-xs text-slate-400">নেগেটিভ মার্কিং<select value={eventNegative} onChange={e=>setEventNegative(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"><option value={0}>0</option><option value={0.25}>0.25</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></label></div><p className="text-xs text-slate-500">প্রশ্নব্যাংকের প্রথম নির্বাচিত সংখ্যক প্রকাশিত প্রশ্ন দিয়ে পরীক্ষা তৈরি হবে।</p><button className="w-full rounded-xl bg-emerald-500 p-3 text-sm font-bold">Publish Scheduled Exam</button></form>
 
-          <form onSubmit={e=>{e.preventDefault();void addQuestion();}} className="space-y-3 rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="font-bold">Add MCQ Question</h3><select value={adminSubject} onChange={e=>setAdminSubject(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{subjects.filter(x=>x!=="All").map(x=><option key={x}>{x}</option>)}</select><textarea value={adminQuestion} onChange={e=>setAdminQuestion(e.target.value)} placeholder="প্রশ্ন লিখুন..." className="min-h-24 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/>{adminOptions.map((x,i)=><div key={i} className="flex gap-2"><input value={x} onChange={e=>setAdminOptions(old=>old.map((v,j)=>j===i?e.target.value:v))} placeholder={"Option "+String.fromCharCode(65+i)} className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><input type="radio" checked={adminAnswer===i} onChange={()=>setAdminAnswer(i)} aria-label={"Correct answer "+(i+1)} className="accent-violet-400"/></div>)}<textarea value={adminExplanation} onChange={e=>setAdminExplanation(e.target.value)} placeholder="ব্যাখ্যা (ঐচ্ছিক)" className="min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><button className="w-full rounded-xl bg-violet-500 p-3 text-sm font-bold">Publish question</button></form>
+          <section className="space-y-4 rounded-2xl border border-violet-300/20 bg-gradient-to-br from-violet-500/[.08] to-cyan-400/[.03] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Question Studio</h3><p className="mt-1 text-xs text-slate-400">একটি করে প্রশ্ন তৈরি অথবা একসঙ্গে অনেক প্রশ্ন Import করুন</p></div><span className="rounded-full border border-violet-300/20 bg-violet-400/10 px-3 py-1 text-[11px] text-violet-200">ADMIN BUILDER</span></div>
+            <div className="flex rounded-xl border border-white/10 bg-black/20 p-1"><button type="button" onClick={()=>setQuestionBuilderMode("single")} className={"flex-1 rounded-lg px-3 py-2.5 text-xs font-bold "+(questionBuilderMode==="single"?"bg-violet-500 text-white":"text-slate-400")}>একটি প্রশ্ন তৈরি</button><button type="button" onClick={()=>setQuestionBuilderMode("bulk")} className={"flex-1 rounded-lg px-3 py-2.5 text-xs font-bold "+(questionBuilderMode==="bulk"?"bg-violet-500 text-white":"text-slate-400")}>Bulk Import</button></div>
+            {questionBuilderMode==="single"?<form onSubmit={e=>{e.preventDefault();void addQuestion();}} className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3"><label className="text-xs text-slate-400">বিষয়<select required value={adminSubject} onChange={e=>setAdminSubject(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white">{subjects.filter(x=>x!=="All").map(x=><option key={x}>{x}</option>)}</select></label><label className="text-xs text-slate-400">অধ্যায় / টপিক<input value={adminTopic} onChange={e=>setAdminTopic(e.target.value)} placeholder="যেমন: ভাষা ও ব্যাকরণ" className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">কঠিনতার মান<select value={adminDifficulty} onChange={e=>setAdminDifficulty(e.target.value as any)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"><option value="easy">সহজ</option><option value="medium">মাঝারি</option><option value="hard">কঠিন</option></select></label></div>
+              <label className="block text-xs font-semibold text-slate-300">প্রশ্ন<textarea required value={adminQuestion} onChange={e=>setAdminQuestion(e.target.value)} placeholder="এখানে সম্পূর্ণ প্রশ্ন লিখুন..." className="mt-2 min-h-28 w-full rounded-xl border border-white/10 bg-[#101525] p-4 text-sm leading-6 text-white"/></label>
+              <div className="space-y-2"><div className="flex items-center justify-between"><p className="text-xs font-semibold text-slate-300">চারটি অপশন</p><p className="text-[11px] text-slate-500">সঠিক উত্তরের পাশে টিক দিন</p></div>{adminOptions.map((x,i)=><label key={i} className={"flex items-center gap-3 rounded-xl border p-3 "+(adminAnswer===i?"border-emerald-300/30 bg-emerald-400/[.07]":"border-white/10 bg-[#101525]")}><input type="radio" name="correct-answer" checked={adminAnswer===i} onChange={()=>setAdminAnswer(i)} className="h-4 w-4 accent-emerald-400"/><span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/5 text-xs font-bold">{String.fromCharCode(65+i)}</span><input required value={x} onChange={e=>setAdminOptions(old=>old.map((v,j)=>j===i?e.target.value:v))} placeholder={"অপশন "+String.fromCharCode(65+i)} className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none"/></label>)}</div>
+              <label className="block text-xs font-semibold text-slate-300">ব্যাখ্যা / সমাধান<textarea value={adminExplanation} onChange={e=>setAdminExplanation(e.target.value)} placeholder="সঠিক উত্তর কেন সঠিক—লিখুন..." className="mt-2 min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label>
+              <button className="w-full rounded-xl bg-gradient-to-r from-violet-500 to-indigo-500 p-3.5 text-sm font-bold text-white">প্রশ্ন প্রকাশ করুন</button>
+            </form>:<div className="space-y-4">
+              <div className="rounded-xl border border-cyan-300/15 bg-cyan-400/[.04] p-4"><p className="text-sm font-bold text-cyan-100">Import format</p><p className="mt-1 text-xs leading-5 text-slate-400">প্রতি লাইনে একটি প্রশ্ন দিন। | দিয়ে কলাম আলাদা করুন: বিষয় | টপিক | প্রশ্ন | অপশন A | অপশন B | অপশন C | অপশন D | সঠিক উত্তর (A/B/C/D) | ব্যাখ্যা | difficulty। অথবা JSON array পেস্ট করুন।</p><button type="button" onClick={()=>GenUI.copy("বিষয় | টপিক | প্রশ্ন | অপশন A | অপশন B | অপশন C | অপশন D | সঠিক উত্তর | ব্যাখ্যা | difficulty\nবাংলাদেশ বিষয়াবলি | মুক্তিযুদ্ধ | বাংলাদেশের স্বাধীনতা দিবস কবে? | ২৬ মার্চ | ১৬ ডিসেম্বর | ২১ ফেব্রুয়ারি | ৭ মার্চ | A | ১৯৭১ সালের ২৬ মার্চ স্বাধীনতা ঘোষণা করা হয়। | easy")} className="mt-3 rounded-lg border border-cyan-300/20 px-3 py-2 text-xs font-semibold text-cyan-100">নমুনা ফরম্যাট কপি করুন</button></div>
+              <textarea value={bulkText} onChange={e=>{setBulkText(e.target.value);setBulkPreview([]);}} placeholder="Excel/Google Sheets থেকে কপি করা | দিয়ে আলাদা প্রশ্ন পেস্ট করুন অথবা JSON array দিন..." className="min-h-48 w-full rounded-xl border border-white/10 bg-[#101525] p-4 font-mono text-xs leading-6 text-white"/>
+              <div className="flex flex-wrap gap-2"><button type="button" onClick={prepareBulkPreview} className="flex-1 rounded-xl border border-cyan-300/30 bg-cyan-400/10 p-3 text-sm font-bold text-cyan-100">প্রিভিউ ও যাচাই করুন</button><button type="button" onClick={()=>{setBulkText("");setBulkPreview([]);}} className="rounded-xl border border-white/10 px-4 py-3 text-xs text-slate-400">Clear</button></div>
+              {bulkPreview.length>0&&<div className="space-y-3 rounded-xl border border-emerald-300/20 bg-emerald-400/[.04] p-4"><div className="flex items-center justify-between"><p className="text-sm font-bold text-emerald-200">{bulkPreview.length}টি প্রশ্ন যাচাই সম্পন্ন</p><span className="text-[11px] text-slate-400">প্রথম ২০টি Preview</span></div><div className="max-h-72 space-y-3 overflow-y-auto">{bulkPreview.slice(0,20).map((q,i)=><article key={i} className="rounded-lg border border-white/10 bg-black/20 p-3"><p className="text-[11px] text-violet-200">{i+1}. {q.subject} · {q.topic}</p><p className="mt-1 text-sm font-semibold">{q.question}</p><div className="mt-2 grid gap-1 sm:grid-cols-2">{q.options.map((o,j)=><p key={j} className={"text-xs "+(j===q.answer_index?"text-emerald-200":"text-slate-400")}>{String.fromCharCode(65+j)}. {o}{j===q.answer_index?" ✓":""}</p>)}</div></article>)}</div>{bulkPreview.length>20&&<p className="text-xs text-slate-500">প্রথম ২০টি দেখানো হচ্ছে; মোট {bulkPreview.length}টি Import হবে।</p>}<button type="button" disabled={bulkBusy} onClick={()=>void publishBulkQuestions()} className="w-full rounded-xl bg-emerald-500 p-3.5 text-sm font-bold text-white disabled:opacity-50">{bulkBusy?"প্রশ্ন প্রকাশ হচ্ছে...":bulkPreview.length+"টি প্রশ্ন প্রকাশ করুন"}</button></div>}
+            </div>}
+          </section>
           <form onSubmit={e=>{e.preventDefault();void addResource();}} className="space-y-3 rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="font-bold">Add PDF / Job Solution</h3><input value={adminTitle} onChange={e=>setAdminTitle(e.target.value)} placeholder="PDF title" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><select value={adminCategory} onChange={e=>setAdminCategory(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{["BCS","Bank","Primary","NTRCA","Ministry","Other"].map(x=><option key={x}>{x}</option>)}</select><input type="url" value={adminUrl} onChange={e=>setAdminUrl(e.target.value)} placeholder="Public PDF URL (https://...)" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><p className="text-xs leading-5 text-slate-500">নিরাপত্তার জন্য এখানে সরাসরি ফাইল আপলোড নয়; অনুমোদিত public PDF URL যুক্ত করুন। পরে Supabase Storage সংযোগ করে native upload যোগ করা যাবে।</p><button className="w-full rounded-xl border border-cyan-300/30 bg-cyan-400/10 p-3 text-sm font-bold text-cyan-100">Publish resource</button></form>
         </div>
         <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="mb-3 font-bold">Content overview</h3><p className="text-sm text-slate-400">{questions.length} published questions · {resources.length} published resources</p></div>
