@@ -43,10 +43,11 @@ export async function POST(request: NextRequest) {
 
     const playlist = await getPlaylistDetails(source.id);
     const { data: existingPlaylist, error: playlistLookupError } = await supabase.from("playlists")
-      .select("id,is_saved").eq("user_id", user.id).eq("youtube_playlist_id", playlist.id).maybeSingle();
+      .select("id,is_saved,channel_id").eq("user_id", user.id).eq("youtube_playlist_id", playlist.id).maybeSingle();
     if (playlistLookupError) throw playlistLookupError;
     const { data: savedPlaylist, error: playlistError } = await supabase.from("playlists").upsert({
       user_id: user.id,
+      channel_id: existingPlaylist?.channel_id ?? null,
       youtube_playlist_id: playlist.id,
       title: playlist.snippet.title,
       description: playlist.snippet.description ?? "",
@@ -60,12 +61,13 @@ export async function POST(request: NextRequest) {
     if (videos.length) {
       const ids = videos.map(video => video.id);
       const { data: existingRows, error: existingError } = await supabase.from("videos")
-        .select("youtube_video_id,is_saved").eq("user_id", user.id).in("youtube_video_id", ids);
+        .select("youtube_video_id,is_saved,channel_id").eq("user_id", user.id).in("youtube_video_id", ids);
       if (existingError) throw existingError;
-      const savedFlags = new Map((existingRows ?? []).map(row => [row.youtube_video_id, row.is_saved]));
+      const savedFlags = new Map((existingRows ?? []).map(row => [row.youtube_video_id, row]));
       const rows = videos.map(video => ({
         user_id: user.id,
         playlist_id: savedPlaylist.id,
+        channel_id: savedFlags.get(video.id)?.channel_id ?? null,
         youtube_video_id: video.id,
         title: video.snippet.title,
         description: video.snippet.description ?? "",
@@ -77,7 +79,7 @@ export async function POST(request: NextRequest) {
         like_count: video.statistics?.likeCount ? Number(video.statistics.likeCount) : null,
         comment_count: video.statistics?.commentCount ? Number(video.statistics.commentCount) : null,
         tags: video.snippet.tags ?? [],
-        is_saved: savedFlags.get(video.id) ?? false
+        is_saved: savedFlags.get(video.id)?.is_saved ?? false
       }));
       const { error } = await supabase.from("videos").upsert(rows, { onConflict: "user_id,youtube_video_id" });
       if (error) throw error;
@@ -107,9 +109,15 @@ export async function GET(request: NextRequest) {
     if (!videos?.length) {
       const remoteVideos = await getPlaylistVideos(playlistId, 50);
       if (remoteVideos.length) {
+        const ids = remoteVideos.map(video => video.id);
+        const { data: existingRows, error: existingError } = await supabase.from("videos")
+          .select("youtube_video_id,is_saved,channel_id").eq("user_id", user.id).in("youtube_video_id", ids);
+        if (existingError) throw existingError;
+        const existingMap = new Map((existingRows ?? []).map(row => [row.youtube_video_id, row]));
         const rows = remoteVideos.map(video => ({
           user_id: user.id,
           playlist_id: playlist.id,
+          channel_id: existingMap.get(video.id)?.channel_id ?? null,
           youtube_video_id: video.id,
           title: video.snippet.title,
           description: video.snippet.description ?? "",
@@ -121,7 +129,7 @@ export async function GET(request: NextRequest) {
           like_count: video.statistics?.likeCount ? Number(video.statistics.likeCount) : null,
           comment_count: video.statistics?.commentCount ? Number(video.statistics.commentCount) : null,
           tags: video.snippet.tags ?? [],
-          is_saved: false
+          is_saved: existingMap.get(video.id)?.is_saved ?? false
         }));
         const { error: syncError } = await supabase.from("videos").upsert(rows, { onConflict: "user_id,youtube_video_id" });
         if (syncError) throw syncError;
