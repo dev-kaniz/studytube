@@ -54,7 +54,7 @@ export default function JobPrepPage() {
   const [eventNegative,setEventNegative] = useState(0.25);
   const [eventTitleOverride,setEventTitleOverride] = useState("");
   const [loading,setLoading] = useState(true);
-  const [tab,setTab] = useState<"overview"|"practice"|"exam"|"pdf"|"history"|"admin">("overview");
+  const [tab,setTab] = useState<"overview"|"practice"|"exam"|"events"|"leaderboard"|"pdf"|"history"|"admin">("overview");
   const [subject,setSubject] = useState("All");
   const [search,setSearch] = useState("");
   const [mode,setMode] = useState<"practice"|"timed"|"full">("practice");
