@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Toaster } from "sonner";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
-import { GlobalFocusTimer } from "@/components/global-focus-timer";
+import { GlobalFocusTimerLoader } from "@/components/global-focus-timer-loader";
 
 export const metadata: Metadata = {
   title: "StudyTube — Learn without the noise",
@@ -32,7 +32,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         {children}
         <PWAInstallPrompt />
-        <GlobalFocusTimer />
+        <GlobalFocusTimerLoader />
         <Toaster theme="dark" richColors position="top-right" />
       </body>
     </html>
