@@ -38,12 +38,14 @@ export async function POST(request: NextRequest) {
     if (videos.length) {
       const ids = videos.map(video => video.id);
       const { data: existingRows, error: existingError } = await supabase.from("videos")
-        .select("youtube_video_id,is_saved").eq("user_id",user.id).in("youtube_video_id",ids);
+        .select("youtube_video_id,is_saved,playlist_id,playlist_position").eq("user_id",user.id).in("youtube_video_id",ids);
       if (existingError) throw existingError;
-      const savedFlags = new Map((existingRows ?? []).map(row => [row.youtube_video_id,row.is_saved]));
+      const savedFlags = new Map((existingRows ?? []).map(row => [row.youtube_video_id,row]));
       const rows = videos.map(video => ({
         user_id: user.id,
         channel_id: savedChannel.id,
+        playlist_id: savedFlags.get(video.id)?.playlist_id ?? null,
+        playlist_position: savedFlags.get(video.id)?.playlist_position ?? null,
         youtube_video_id: video.id,
         title: video.snippet.title,
         description: video.snippet.description ?? "",
@@ -55,13 +57,18 @@ export async function POST(request: NextRequest) {
         like_count: numberOrNull(video.statistics?.likeCount),
         comment_count: numberOrNull(video.statistics?.commentCount),
         tags: video.snippet.tags ?? [],
-        is_saved: savedFlags.get(video.id) ?? false
+        is_saved: savedFlags.get(video.id)?.is_saved ?? false
       }));
       const { error: videosError } = await supabase.from("videos").upsert(rows, { onConflict: "user_id,youtube_video_id" });
       if (videosError) throw videosError;
     }
     const channelPlaylists = await getChannelPlaylists(channel.id, 50);
     if (channelPlaylists.length) {
+      const playlistIds = channelPlaylists.map(playlist => playlist.id);
+      const { data: existingPlaylists, error: existingPlaylistsError } = await supabase.from("playlists")
+        .select("youtube_playlist_id,is_saved").eq("user_id", user.id).in("youtube_playlist_id", playlistIds);
+      if (existingPlaylistsError) throw existingPlaylistsError;
+      const savedPlaylistFlags = new Map((existingPlaylists ?? []).map(row => [row.youtube_playlist_id,row.is_saved]));
       const playlistRows = channelPlaylists.map(playlist => ({
         user_id: user.id,
         channel_id: savedChannel.id,
@@ -69,7 +76,8 @@ export async function POST(request: NextRequest) {
         title: playlist.snippet.title,
         description: playlist.snippet.description ?? "",
         thumbnail_url: playlist.snippet.thumbnails?.high?.url ?? playlist.snippet.thumbnails?.medium?.url ?? playlist.snippet.thumbnails?.default?.url ?? "",
-        item_count: playlist.contentDetails?.itemCount ?? 0
+        item_count: playlist.contentDetails?.itemCount ?? 0,
+        is_saved: savedPlaylistFlags.get(playlist.id) ?? false
       }));
       const { error: playlistsError } = await supabase.from("playlists").upsert(playlistRows, { onConflict: "user_id,youtube_playlist_id" });
       if (playlistsError) throw playlistsError;
