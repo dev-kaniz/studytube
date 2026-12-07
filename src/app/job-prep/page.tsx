@@ -226,8 +226,8 @@ export default function JobPrepPage() {
       let rows:any[]=[];
       if(raw.startsWith("[")) rows=JSON.parse(raw);
       else {
-        const lines=raw.split(/\\r?\\n/).map(x=>x.trim()).filter(Boolean);
-        rows=lines.map(line=>{const c=line.split("|").map(x=>x.trim());if(c.length<8)throw new Error("প্রতিটি লাইনে | দিয়ে অন্তত ৮টি কলাম দিন");return {subject:c[0],topic:c[1],question:c[2],options:c.slice(3,7),answer:c[7],explanation:c[8]||"",difficulty:c[9]||"medium"};});
+        const lines=raw.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+        rows=lines.map(line=>{const c=line.split(line.includes("|")?"|":"\t").map(x=>x.trim());if(c.length<8)throw new Error("প্রতিটি লাইনে | দিয়ে অন্তত ৮টি কলাম দিন");return {subject:c[0],topic:c[1],question:c[2],options:c.slice(3,7),answer:c[7],explanation:c[8]||"",difficulty:c[9]||"medium"};});
         if(rows[0]&&String(rows[0].question||"").toLowerCase()==="question")rows.shift();
       }
       const parsed=rows.map((r:any,i:number)=>{
