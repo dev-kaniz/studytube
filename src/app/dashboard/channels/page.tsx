@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { ArrowLeft, RefreshCw, Search, Youtube, Video, Radio, CalendarClock, Clapperboard, ListVideo, Eye, Clock3, LoaderCircle, Plus, ExternalLink, Info } from "lucide-react";
+import { ArrowLeft, RefreshCw, Search, Youtube, Video, Radio, CalendarClock, Clapperboard, ListVideo, Eye, Clock3, LoaderCircle, Plus, ExternalLink, Info, Play } from "lucide-react";
 import { toast } from "sonner";
 
 type Channel = {
