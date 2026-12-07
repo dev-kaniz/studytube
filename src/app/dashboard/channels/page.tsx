@@ -100,7 +100,7 @@ export default function ChannelExplorerPage() {
     if (videoResult.error) throw videoResult.error;
     if (playlistResult.error) throw playlistResult.error;
     setVideos(videoResult.data ?? []);
-    setPlaylists(playlistResult.data ?? []);
+    setPlaylists((playlistResult.data ?? []).filter(playlist => Boolean(playlist.youtube_playlist_id)) as PlaylistRow[]);
   }, []);
 
   useEffect(() => {
