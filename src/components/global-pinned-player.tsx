@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Grip, Minus, Maximize2, X, Play, Pause, Pin, Move, Volume2 } from "lucide-react";
+import { Grip, Minus, Maximize2, X, Move } from "lucide-react";
 
 type PinnedVideo = { videoId: string; title: string; startSeconds: number; pinnedAt: number };
 type Frame = { x: number; y: number; width: number; height: number };
