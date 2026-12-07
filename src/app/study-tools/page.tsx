@@ -97,7 +97,7 @@ export default function StudyToolsPage() {
   const todayGoal = goals.find(goal => goal.goal_date === dayKey());
   const todayWatchedSeconds = useMemo(() => studySessions.filter(item => item.session_date === dayKey()).reduce((sum, item) => sum + item.watched_seconds, 0), [studySessions]);
   const todayTargetMinutes = todayGoal?.target_minutes ?? Math.max(1, Number(goalMinutes) || 60);
-  const todayCompletedMinutes = Math.floor(todayWatchedSeconds / 60);
+  const todayCompletedMinutes = Math.round(todayWatchedSeconds / 60);
   const weeklyMinutes = useMemo(() => studySessions.reduce((sum, item) => sum + item.watched_seconds, 0) / 60, [studySessions]);
 
   async function addNote(event: FormEvent<HTMLFormElement>) {
@@ -151,7 +151,7 @@ export default function StudyToolsPage() {
       const { data: todaySessions, error: sessionsError } = await supabase.from("study_sessions")
         .select("watched_seconds").eq("user_id", user.id).eq("session_date", dayKey());
       if (sessionsError) throw sessionsError;
-      const completedMinutes = Math.floor((todaySessions ?? []).reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
+      const completedMinutes = Math.round((todaySessions ?? []).reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
       const { error } = await supabase.from("study_goals").upsert({
         user_id: user.id, goal_date: dayKey(), target_minutes: target,
         completed_minutes: completedMinutes
@@ -168,7 +168,7 @@ export default function StudyToolsPage() {
     if (error) toast.error(error.message); else { await load(); toast.success("Deleted."); }
   }
 
-  const todayProgress = Math.min(100, (todayWatchedSeconds / (todayTargetMinutes * 60)) * 100);
+  const todayProgress = Math.min(100, (todayCompletedMinutes / todayTargetMinutes) * 100);
   const filteredNotes = notes.filter(note => (note.content + " " + (videoMap.get(note.video_id)?.title ?? "")).toLowerCase().includes(search.toLowerCase()));
   const filteredBookmarks = bookmarks.filter(item => (item.label + " " + (videoMap.get(item.video_id)?.title ?? "")).toLowerCase().includes(search.toLowerCase()));
   const filteredHistory = history.filter(item => {
