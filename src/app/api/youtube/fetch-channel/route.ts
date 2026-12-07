@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { channelResponseError, getChannelVideos, getChannelPlaylists, resolveYouTubeChannel, classifyVideo } from "@/lib/youtube/api";
+import { channelResponseError, getChannelVideosPage, getChannelPlaylists, resolveYouTubeChannel, classifyVideo } from "@/lib/youtube/api";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -32,9 +32,10 @@ export async function POST(request: NextRequest) {
     }, { onConflict: "user_id,youtube_channel_id" }).select("id,youtube_channel_id,title,description,custom_url,thumbnail_url,country,uploads_playlist_id,subscriber_count,video_count,view_count,last_synced_at").single();
     if (channelError) throw channelError;
 
-    const videos = channel.contentDetails?.relatedPlaylists?.uploads
-      ? await getChannelVideos(channel.contentDetails.relatedPlaylists.uploads, 50)
-      : [];
+    const channelVideoPage = channel.contentDetails?.relatedPlaylists?.uploads
+      ? await getChannelVideosPage(channel.contentDetails.relatedPlaylists.uploads, null, 50)
+      : { videos: [], nextPageToken: null };
+    const videos = channelVideoPage.videos;
     if (videos.length) {
       const ids = videos.map(video => video.id);
       const { data: existingRows, error: existingError } = await supabase.from("videos")
@@ -82,7 +83,7 @@ export async function POST(request: NextRequest) {
       const { error: playlistsError } = await supabase.from("playlists").upsert(playlistRows, { onConflict: "user_id,youtube_playlist_id" });
       if (playlistsError) throw playlistsError;
     }
-    return NextResponse.json({ channel: savedChannel, syncedVideos: videos.length, syncedPlaylists: channelPlaylists.length });
+    return NextResponse.json({ channel: savedChannel, syncedVideos: videos.length, syncedPlaylists: channelPlaylists.length, nextPageToken: channelVideoPage.nextPageToken });
   } catch (error) {
     return channelResponseError(error);
   }
