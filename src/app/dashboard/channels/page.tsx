@@ -197,7 +197,7 @@ export default function ChannelExplorerPage() {
           <form onSubmit={addChannel} className="glass flex w-full max-w-xl items-center gap-2 rounded-2xl p-2">
             <Youtube className="ml-2 shrink-0 text-red-400" size={20}/>
             <input value={input} onChange={event => setInput(event.target.value)} placeholder="Channel URL, playlist URL, or video URL…" className="min-w-0 flex-1 bg-transparent px-1 py-3 text-sm outline-none placeholder:text-slate-600"/>
-            <button disabled={adding || !input.trim()} className="flex shrink-0 items-center gap-2 rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold hover:bg-violet-400 disabled:opacity-50">{adding ? <LoaderCircle size={16} className="animate-spin"/> : <Plus size={16}/}><span className="hidden sm:inline">Add source</span></button>
+            <button disabled={adding || !input.trim()} className="flex shrink-0 items-center gap-2 rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold hover:bg-violet-400 disabled:opacity-50">{adding ? <LoaderCircle size={16} className="animate-spin"/> : <Plus size={16}/>}<span className="hidden sm:inline">Add source</span></button>
           </form>
           <a href="/playlists" className="inline-flex w-fit items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:border-violet-300/30 hover:bg-violet-400/10"><ListVideo size={15}/> My saved playlists</a>
         </div>
