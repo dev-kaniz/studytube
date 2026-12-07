@@ -72,6 +72,8 @@ export default function ChannelExplorerPage() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const loadChannels = useCallback(async () => {
     const supabase = createClient();
@@ -86,7 +88,7 @@ export default function ChannelExplorerPage() {
     setSelectedId(current => current && data?.some(channel => channel.id === current) ? current : data?.[0]?.id ?? "");
   }, [router]);
 
-  const loadContent = useCallback(async (channelId: string) => {
+  const loadContent = useCallback(async (channelId: string, primePagination = true) => {
     if (!channelId) {
       setVideos([]);
       setPlaylists([]);
@@ -101,6 +103,20 @@ export default function ChannelExplorerPage() {
     if (playlistResult.error) throw playlistResult.error;
     setVideos(videoResult.data ?? []);
     setPlaylists((playlistResult.data ?? []).filter(playlist => Boolean(playlist.youtube_playlist_id)) as PlaylistRow[]);
+    if (primePagination) {
+      try {
+        const pageResponse = await fetch("/api/youtube/channel-videos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ channelId, pageToken: "" })
+        });
+        const pagePayload = await pageResponse.json() as { error?: string; nextPageToken?: string | null };
+        if (pageResponse.ok) setNextPageToken(pagePayload.nextPageToken ?? null);
+        else setNextPageToken(null);
+      } catch {
+        setNextPageToken(null);
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -162,7 +178,7 @@ export default function ChannelExplorerPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ channelId: selectedId })
       });
-      const payload = await response.json() as { error?: string; syncedVideos?: number; syncedPlaylists?: number };
+      const payload = await response.json() as { error?: string; syncedVideos?: number; syncedPlaylists?: number; nextPageToken?: string | null };
       if (!response.ok) throw new Error(payload.error ?? "Refresh failed.");
       toast.success("Channel refreshed · " + (payload.syncedVideos ?? 0) + " videos · " + (payload.syncedPlaylists ?? 0) + " playlists synced");
       await loadChannels();
@@ -171,6 +187,27 @@ export default function ChannelExplorerPage() {
       toast.error(error instanceof Error ? error.message : "Refresh failed.");
     } finally {
       setRefreshing(false);
+    }
+  }
+
+  async function loadMoreVideos() {
+    if (!selectedId || !nextPageToken || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const response = await fetch("/api/youtube/channel-videos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ channelId: selectedId, pageToken: nextPageToken })
+      });
+      const payload = await response.json() as { error?: string; syncedVideos?: number; nextPageToken?: string | null };
+      if (!response.ok) throw new Error(payload.error ?? "Could not load more videos.");
+      setNextPageToken(payload.nextPageToken ?? null);
+      await loadContent(selectedId, false);
+      toast.success((payload.syncedVideos ?? 0) + " more videos loaded");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load more videos.");
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -224,7 +261,7 @@ export default function ChannelExplorerPage() {
             : activeTab === "about" ? <div className="glass rounded-2xl p-6"><h3 className="font-semibold">About this channel</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-400">{selectedChannel?.description || "No description available."}</p><p className="mt-4 text-xs text-slate-500">Last synced: {selectedChannel?.last_synced_at ? new Date(selectedChannel.last_synced_at).toLocaleString() : "Not yet synced"}</p></div>
             : activeTab === "playlists" ? playlists.length === 0 ? <div className="glass rounded-2xl p-10 text-center text-sm text-slate-500">No playlists have been synced for this channel yet.</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{playlists.map(playlist => <a key={playlist.id} href={"/playlist/" + encodeURIComponent(playlist.youtube_playlist_id)} className="glass group block overflow-hidden rounded-2xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[.07]">{playlist.thumbnail_url && <div className="relative"><img src={playlist.thumbnail_url} alt="" className="aspect-video w-full object-cover"/><span className="absolute bottom-2 right-2 rounded-lg bg-black/80 px-3 py-2 text-xs font-semibold"><Play size={13} className="mr-1 inline" fill="currentColor"/> Play playlist</span></div>}<div className="p-4"><h3 className="font-semibold group-hover:text-violet-200">{playlist.title}</h3><p className="mt-2 line-clamp-2 text-xs text-slate-500">{playlist.description}</p><p className="mt-3 text-xs text-violet-300">{playlist.item_count} videos · Open playlist</p></div></a>)}</div>
             : <><div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><h3 className="text-sm font-semibold text-slate-200">{activeTab === "popular" ? "Most viewed" : activeTab === "recent" ? "Recently published" : tabs.find(tab => tab.id === activeTab)?.label} <span className="ml-2 text-xs font-normal text-slate-500">{visibleVideos.length} items</span></h3><div className="relative w-full sm:max-w-xs"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"/><input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter channel videos…" className="w-full rounded-xl border border-white/10 bg-white/[.03] py-2.5 pl-9 pr-3 text-xs outline-none focus:border-violet-400"/></div></div>
-            {visibleVideos.length === 0 ? <div className="glass rounded-2xl p-12 text-center"><Video className="mx-auto mb-3 text-slate-600" size={25}/><p className="text-sm text-slate-400">No matching content in this tab yet.</p><p className="mt-1 text-xs text-slate-600">Try refreshing the channel or choosing another tab.</p></div> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleVideos.map(video => <article key={video.id} className="glass overflow-hidden rounded-2xl"><a href={"/watch/" + encodeURIComponent(video.youtube_video_id)} className="relative block aspect-video bg-black"><img src={video.thumbnail_url} alt="" className="h-full w-full object-cover"/>{video.duration_seconds !== null && <span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-1 text-[11px] font-semibold">{formatDuration(video.duration_seconds)}</span>}<span className="absolute left-2 top-2 rounded bg-black/75 px-2 py-1 text-[10px] uppercase tracking-wider text-white">{video.video_type.replace("_", " ")}</span></a><div className="p-4"><h4 className="line-clamp-2 min-h-10 text-sm font-semibold">{video.title}</h4><div className="mt-3 flex items-center justify-between text-xs text-slate-500"><span>{video.published_at ? new Date(video.published_at).toLocaleDateString() : "Date unavailable"}</span><span>{formatCount(video.view_count)} views</span></div></div></article>)}</div>}</>}
+            {visibleVideos.length === 0 ? <div className="glass rounded-2xl p-12 text-center"><Video className="mx-auto mb-3 text-slate-600" size={25}/><p className="text-sm text-slate-400">No matching content in this tab yet.</p><p className="mt-1 text-xs text-slate-600">Try refreshing the channel or choosing another tab.</p></div> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleVideos.map(video => <article key={video.id} className="glass overflow-hidden rounded-2xl"><a href={"/watch/" + encodeURIComponent(video.youtube_video_id)} className="relative block aspect-video bg-black"><img src={video.thumbnail_url} alt="" className="h-full w-full object-cover"/>{video.duration_seconds !== null && <span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-1 text-[11px] font-semibold">{formatDuration(video.duration_seconds)}</span>}<span className="absolute left-2 top-2 rounded bg-black/75 px-2 py-1 text-[10px] uppercase tracking-wider text-white">{video.video_type.replace("_", " ")}</span></a><div className="p-4"><h4 className="line-clamp-2 min-h-10 text-sm font-semibold">{video.title}</h4><div className="mt-3 flex items-center justify-between text-xs text-slate-500"><span>{video.published_at ? new Date(video.published_at).toLocaleDateString() : "Date unavailable"}</span><span>{formatCount(video.view_count)} views</span></div></div></article>)}</div>}{nextPageToken && <div className="mt-7 flex justify-center"><button onClick={() => void loadMoreVideos()} disabled={loadingMore} className="inline-flex items-center gap-2 rounded-xl border border-violet-300/20 bg-violet-500/10 px-6 py-3 text-sm font-semibold text-violet-100 transition hover:bg-violet-500/20 disabled:opacity-50">{loadingMore ? <LoaderCircle size={16} className="animate-spin"/> : <Plus size={16}/>}Load more videos</button></div>}</>}
           </>
         )}
       </div>
