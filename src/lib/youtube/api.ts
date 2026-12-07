@@ -171,16 +171,31 @@ export function parseYouTubeSource(input: string): { type: "playlist"; id: strin
   }
 }
 
-export async function getChannelVideos(uploadsPlaylistId: string, maxResults = 50): Promise<YouTubeVideo[]> {
-  const playlist = await youtubeGet<{ items?: Array<{ contentDetails?: { videoId?: string } }> }>("playlistItems", {
-    part: "contentDetails", playlistId: uploadsPlaylistId, maxResults: String(Math.min(Math.max(maxResults, 1), 50))
+export async function getChannelVideosPage(
+  uploadsPlaylistId: string,
+  pageToken?: string | null,
+  maxResults = 50
+): Promise<{ videos: YouTubeVideo[]; nextPageToken: string | null }> {
+  const playlist = await youtubeGet<{ items?: Array<{ contentDetails?: { videoId?: string } }>; nextPageToken?: string }>("playlistItems", {
+    part: "contentDetails",
+    playlistId: uploadsPlaylistId,
+    maxResults: String(Math.min(Math.max(maxResults, 1), 50)),
+    ...(pageToken ? { pageToken } : {})
   });
   const ids = (playlist.items ?? []).map(item => item.contentDetails?.videoId).filter((id): id is string => Boolean(id));
-  if (!ids.length) return [];
+  if (!ids.length) return { videos: [], nextPageToken: playlist.nextPageToken ?? null };
   const details = await youtubeGet<{ items?: YouTubeVideo[] }>("videos", {
     part: "snippet,contentDetails,statistics,liveStreamingDetails", id: ids.join(",")
   });
-  return details.items ?? [];
+  const byId = new Map((details.items ?? []).map(video => [video.id, video]));
+  return {
+    videos: ids.map(id => byId.get(id)).filter((video): video is YouTubeVideo => Boolean(video)),
+    nextPageToken: playlist.nextPageToken ?? null
+  };
+}
+
+export async function getChannelVideos(uploadsPlaylistId: string, maxResults = 50): Promise<YouTubeVideo[]> {
+  return (await getChannelVideosPage(uploadsPlaylistId, null, maxResults)).videos;
 }
 
 export function channelResponseError(error: unknown) {
