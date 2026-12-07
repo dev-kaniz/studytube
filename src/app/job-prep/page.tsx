@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import AdmitCards from "./admit-cards";
 import { toast } from "sonner";
@@ -28,6 +28,7 @@ type Attempt = {
 };
 type LiveExam = { id:string; title:string; description:string; exam_category:string; status:string; starts_at:string; ends_at:string; duration_minutes:number; negative_mark:number; question_ids:string[]; max_participants:number|null };
 type Leader = { rank:number; display_name:string; exams_completed:number; total_score:number; best_score:number };
+type ExamDraftQuestion = { subject:string; topic:string; difficulty:"easy"|"medium"|"hard"; question:string; options:string[]; answer_index:number; explanation:string };
 
 const db = () => createClient() as any;
 const formatTime = (seconds: number) => {
@@ -53,6 +54,11 @@ export default function JobPrepPage() {
   const [eventDuration,setEventDuration] = useState(60);
   const [eventQuestionCount,setEventQuestionCount] = useState(100);
   const [eventNegative,setEventNegative] = useState(0.25);
+  const [examWizardStep,setExamWizardStep] = useState<1|2>(1);
+  const [examDraftQuestions,setExamDraftQuestions] = useState<ExamDraftQuestion[]>([]);
+  const [examPublishing,setExamPublishing] = useState(false);
+  const practiceSectionRef = useRef<HTMLElement|null>(null);
+  const quickScrollPending = useRef(false);
   const [eventTitleOverride,setEventTitleOverride] = useState("");
   const [loading,setLoading] = useState(true);
   const [tab,setTab] = useState<"overview"|"practice"|"exam"|"events"|"leaderboard"|"pdf"|"history"|"admit"|"admin">("overview");
@@ -126,6 +132,14 @@ export default function JobPrepPage() {
 
   useEffect(()=>{void loadData();},[loadData]);
   useEffect(()=>{
+    if(tab!=="practice"||!quickScrollPending.current)return;
+    const frame=window.requestAnimationFrame(()=>{
+      practiceSectionRef.current?.scrollIntoView({behavior:"smooth",block:"start"});
+      quickScrollPending.current=false;
+    });
+    return ()=>window.cancelAnimationFrame(frame);
+  },[tab]);
+  useEffect(()=>{
     if(!examQuestions.length||submitted||mode==="practice") return;
     const timer=window.setInterval(()=>{
       setRemaining(value=>{
@@ -168,6 +182,7 @@ export default function JobPrepPage() {
       setResultSummary(null);
       setResultDetails({});
       setSubject(label==="Demo Questions"?"All":label);
+      quickScrollPending.current=true;
       setTab("practice");
       toast.success(label+" শুরু হয়েছে");
     }catch(e){
@@ -321,20 +336,42 @@ export default function JobPrepPage() {
     setEventTitleOverride(exam.title);setTab("exam");
   }
 
-  async function createScheduledExam(){
-    if(!eventTitle.trim()||!eventStarts||!eventEnds){toast.error("পরীক্ষার নাম ও সময় পূরণ করুন");return;}
+  function beginExamQuestionBuilder(){
+    if(!eventTitle.trim()||!eventStarts||!eventEnds){toast.error("পরীক্ষার নাম ও শুরুর/শেষের সময় পূরণ করুন");return;}
     const start=new Date(eventStarts),end=new Date(eventEnds);
     if(Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<=start){toast.error("পরীক্ষার শেষ সময় শুরুর সময়ের পরে হতে হবে");return;}
-    const chosen=questions.slice(0,Math.min(eventQuestionCount,questions.length)).map(q=>q.id);
-    if(chosen.length<1){toast.error("প্রশ্নব্যাংকে প্রশ্ন নেই");return;}
-    const {error}=await db().from("job_exams").insert({
-      title:eventTitle.trim(),description:eventDescription.trim(),exam_category:eventCategory,
-      status:"upcoming",starts_at:start.toISOString(),ends_at:end.toISOString(),
-      duration_minutes:eventDuration,negative_mark:eventNegative,question_ids:chosen,created_by:userId
-    });
-    if(error){toast.error(error.message);return;}
-    setEventTitle("");setEventDescription("");setEventStarts("");setEventEnds("");
-    toast.success("নতুন পরীক্ষা প্রকাশিত হয়েছে");await loadData();
+    if(!Number.isInteger(eventDuration)||eventDuration<1||eventDuration>300){toast.error("পরীক্ষার সময় ১ থেকে ৩০০ মিনিটের মধ্যে দিন");return;}
+    if(!Number.isInteger(eventQuestionCount)||eventQuestionCount<1||eventQuestionCount>100){toast.error("প্রশ্নের সংখ্যা ১ থেকে ১০০-এর মধ্যে দিন");return;}
+    setExamDraftQuestions(Array.from({length:eventQuestionCount},()=>({subject:"বাংলাদেশ বিষয়াবলি",topic:"",difficulty:"medium",question:"",options:["","","",""],answer_index:0,explanation:""})));
+    setExamWizardStep(2);
+  }
+
+  function updateExamDraftQuestion(index:number,patch:Partial<ExamDraftQuestion>){
+    setExamDraftQuestions(old=>old.map((question,i)=>i===index?{...question,...patch}:question));
+  }
+
+  async function publishScheduledExam(){
+    if(examPublishing)return;
+    if(examDraftQuestions.length!==eventQuestionCount){toast.error("প্রশ্নের সংখ্যা ঠিকমতো তৈরি হয়নি");return;}
+    const invalidIndex=examDraftQuestions.findIndex(q=>!q.question.trim()||q.options.length!==4||q.options.some(o=>!o.trim())||new Set(q.options.map(o=>o.trim())).size!==4);
+    if(invalidIndex>=0){toast.error("প্রশ্ন "+(invalidIndex+1)+": প্রশ্ন ও চারটি আলাদা অপশন পূরণ করুন");return;}
+    const start=new Date(eventStarts),end=new Date(eventEnds);
+    if(!eventTitle.trim()||Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<=start){toast.error("পরীক্ষার নাম ও সঠিক সময় দিন");setExamWizardStep(1);return;}
+    setExamPublishing(true);
+    let insertedIds:string[]=[];
+    try{
+      const rows=examDraftQuestions.map(q=>({subject:q.subject,topic:q.topic.trim()||q.subject,question:q.question.trim(),options:q.options.map(o=>o.trim()),answer_index:q.answer_index,explanation:q.explanation.trim(),difficulty:q.difficulty,source_label:"Scheduled Exam: "+eventTitle.trim(),is_published:true}));
+      const {data:createdQuestions,error:questionError}=await db().from("job_questions").insert(rows).select("id");
+      if(questionError)throw questionError;
+      insertedIds=(createdQuestions??[]).map((q:any)=>q.id);
+      if(insertedIds.length!==eventQuestionCount)throw new Error("সব প্রশ্ন ডেটাবেসে সংরক্ষণ হয়নি");
+      const {error:examError}=await db().from("job_exams").insert({title:eventTitle.trim(),description:eventDescription.trim(),exam_category:eventCategory,status:"upcoming",starts_at:start.toISOString(),ends_at:end.toISOString(),duration_minutes:eventDuration,negative_mark:eventNegative,question_ids:insertedIds,created_by:userId});
+      if(examError){await db().from("job_questions").delete().in("id",insertedIds);insertedIds=[];throw examError;}
+      toast.success(eventQuestionCount+"টি প্রশ্নসহ পরীক্ষা তৈরি ও প্রকাশিত হয়েছে");
+      setEventTitle("");setEventDescription("");setEventStarts("");setEventEnds("");setExamDraftQuestions([]);setExamWizardStep(1);
+      setTab("events");await loadData();
+    }catch(e){toast.error(e instanceof Error?e.message:"পরীক্ষা তৈরি করা যায়নি");}
+    finally{setExamPublishing(false);}
   }
 
   const activeQuestion=examQuestions[current];
@@ -380,7 +417,7 @@ export default function JobPrepPage() {
         <section className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><h2 className="mb-4 font-bold">Recent exam performance</h2>{attempts.length===0?<p className="text-sm text-slate-500">এখনো কোনো পরীক্ষা দেননি। প্রথম মডেল টেস্ট শুরু করুন।</p>:<div className="space-y-3">{attempts.slice(0,5).map(a=><div key={a.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-3 last:border-0"><div><p className="text-sm font-semibold">{a.exam_title}</p><p className="mt-1 text-xs text-slate-500">{new Date(a.completed_at).toLocaleString()}</p></div><div className="text-right"><p className="font-bold text-cyan-200">{Number(a.final_score).toFixed(2)} / {a.total_questions}</p><p className="text-[11px] text-slate-500">{a.correct_count} correct · {a.wrong_count} wrong</p></div></div>)}</div>}</section>
       </div>}
 
-      {(tab==="practice"||tab==="exam")&&<section className="rounded-2xl border border-white/10 bg-white/[.03] p-4 sm:p-6">
+      {(tab==="practice"||tab==="exam")&&<section ref={practiceSectionRef} className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/[.03] p-4 sm:p-6">
         {!examQuestions.length?<div className="py-12 text-center"><ListChecks className="mx-auto mb-3 text-violet-300" size={30}/><h2 className="font-bold">কোনো পরীক্ষা চালু নেই</h2><button onClick={()=>setTab("overview")} className="mt-4 rounded-xl bg-violet-500 px-5 py-3 text-sm">Start an exam</button></div>:<>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-violet-300">{mode.toUpperCase()} MODE</p><h2 className="mt-1 font-bold">{subject==="All"?"BCS Master Test":subject}</h2></div><div className="flex items-center gap-3"><span className="text-xs text-slate-400">{current+1} / {examQuestions.length}</span>{mode!=="practice"&&<span className={"flex items-center gap-2 rounded-xl px-3 py-2 font-mono text-sm "+(remaining<60?"bg-rose-500/15 text-rose-200":"bg-cyan-400/10 text-cyan-100")}><Timer size={15}/>{formatTime(remaining)}</span>}</div></div>
           <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400" style={{width:((current+1)/examQuestions.length*100)+"%"}}/></div>
@@ -410,7 +447,34 @@ export default function JobPrepPage() {
       {tab==="admin"&&<section id="admin" className="space-y-5">{role!=="admin"?<div className="rounded-2xl border border-amber-300/20 bg-amber-400/5 p-7 text-center"><LockKeyhole className="mx-auto mb-3 text-amber-200" size={30}/><h2 className="text-lg font-bold">Admin access required</h2><p className="mx-auto mt-2 max-w-lg text-sm text-slate-400">এই প্যানেলটি ডাটাবেস-নির্ধারিত admin role দিয়ে সুরক্ষিত। সাধারণ student account দিয়ে প্রশ্ন বা রিসোর্স প্রকাশ করা যাবে না।</p></div>:<>
         <div><h2 className="text-xl font-bold">Master Admin Panel</h2><p className="mt-1 text-sm text-slate-500">Question bank ও PDF resources পরিচালনা করুন</p></div>
         <div className="grid gap-5 lg:grid-cols-2">
-          <form onSubmit={e=>{e.preventDefault();void createScheduledExam();}} className="space-y-3 rounded-2xl border border-emerald-300/15 bg-emerald-400/[.04] p-5"><h3 className="font-bold">Create Live / Upcoming Exam</h3><input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="পরীক্ষার নাম" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><textarea value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="পরীক্ষার বিবরণ" className="min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><div className="grid gap-3 sm:grid-cols-2"><select value={eventCategory} onChange={e=>setEventCategory(e.target.value)} className="rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{["BCS","Bank","Primary","NTRCA","Ministry","Other"].map(x=><option key={x}>{x}</option>)}</select><select value={eventQuestionCount} onChange={e=>setEventQuestionCount(Number(e.target.value))} className="rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{[10,20,25,50,100].map(n=><option key={n} value={n}>{n} প্রশ্ন</option>)}</select><label className="text-xs text-slate-400">শুরুর সময়<input required type="datetime-local" value={eventStarts} onChange={e=>setEventStarts(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">শেষ সময়<input required type="datetime-local" value={eventEnds} onChange={e=>setEventEnds(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">সময় (মিনিট)<input type="number" min="1" max="300" value={eventDuration} onChange={e=>setEventDuration(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/></label><label className="text-xs text-slate-400">নেগেটিভ মার্কিং<select value={eventNegative} onChange={e=>setEventNegative(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"><option value={0}>0</option><option value={0.25}>0.25</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></label></div><p className="text-xs text-slate-500">প্রশ্নব্যাংকের প্রথম নির্বাচিত সংখ্যক প্রকাশিত প্রশ্ন দিয়ে পরীক্ষা তৈরি হবে।</p><button className="w-full rounded-xl bg-emerald-500 p-3 text-sm font-bold">Publish Scheduled Exam</button></form>
+          <section className="space-y-4 rounded-2xl border border-emerald-300/15 bg-gradient-to-br from-emerald-400/[.07] to-cyan-400/[.03] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Create Exam · দুই ধাপের Exam Studio</h3><p className="mt-1 text-xs text-slate-400">প্রথমে পরীক্ষার নিয়ম ও সময় দিন, পরের ধাপে নির্দিষ্ট সংখ্যক প্রশ্ন তৈরি করুন।</p></div><div className="flex items-center gap-2 text-[11px]"><span className={"rounded-full px-3 py-1.5 "+(examWizardStep===1?"bg-emerald-400 text-slate-950":"bg-white/10 text-slate-400")}>01 · Exam Setup</span><span className={"rounded-full px-3 py-1.5 "+(examWizardStep===2?"bg-cyan-300 text-slate-950":"bg-white/10 text-slate-400")}>02 · Add Questions</span></div></div>
+            {examWizardStep===1?<form onSubmit={e=>{e.preventDefault();beginExamQuestionBuilder();}} className="space-y-3">
+              <label className="block text-xs text-slate-400">পরীক্ষার নাম<input required value={eventTitle} onChange={e=>setEventTitle(e.target.value)} placeholder="যেমন: BCS Preliminary Model Test – 01" className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label>
+              <label className="block text-xs text-slate-400">পরীক্ষার বিবরণ<textarea value={eventDescription} onChange={e=>setEventDescription(e.target.value)} placeholder="পরীক্ষার সংক্ষিপ্ত বিবরণ ও নির্দেশনা" className="mt-1 min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs text-slate-400">পরীক্ষার ক্যাটাগরি<select value={eventCategory} onChange={e=>setEventCategory(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white">{["BCS","Bank","Primary","NTRCA","Ministry","Other"].map(x=><option key={x}>{x}</option>)}</select></label>
+                <label className="text-xs text-slate-400">মোট প্রশ্ন<select value={eventQuestionCount} onChange={e=>setEventQuestionCount(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white">{[5,10,20,25,50,100].map(n=><option key={n} value={n}>{n}টি প্রশ্ন</option>)}</select></label>
+                <label className="text-xs text-slate-400">শুরুর সময়<input required type="datetime-local" value={eventStarts} onChange={e=>setEventStarts(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label>
+                <label className="text-xs text-slate-400">শেষ সময়<input required type="datetime-local" value={eventEnds} onChange={e=>setEventEnds(e.target.value)} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label>
+                <label className="text-xs text-slate-400">পরীক্ষার সময় (মিনিট)<input required type="number" min="1" max="300" value={eventDuration} onChange={e=>setEventDuration(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label>
+                <label className="text-xs text-slate-400">প্রতি ভুল উত্তরে নেগেটিভ মার্ক<select value={eventNegative} onChange={e=>setEventNegative(Number(e.target.value))} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"><option value={0}>0.00</option><option value={0.25}>0.25</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></label>
+              </div>
+              <div className="rounded-xl border border-cyan-300/15 bg-cyan-400/[.04] p-3 text-xs leading-5 text-slate-400">পরবর্তী ধাপে ঠিক {eventQuestionCount}টি আলাদা প্রশ্নের ফর্ম তৈরি হবে। প্রতিটি প্রশ্নে বিষয়, চারটি অপশন, সঠিক উত্তর ও ব্যাখ্যা যোগ করতে পারবেন।</div>
+              <button className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 p-3.5 text-sm font-bold text-slate-950">Next: Add {eventQuestionCount} Questions <ChevronRight size={17}/></button>
+            </form>:<div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-cyan-300/15 bg-cyan-400/[.04] p-4"><div><p className="font-bold text-cyan-100">{eventTitle}</p><p className="mt-1 text-xs text-slate-400">{eventQuestionCount} questions · {eventDuration} minutes · Negative {eventNegative}</p></div><button type="button" onClick={()=>setExamWizardStep(1)} className="rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5">← Edit exam setup</button></div>
+              <div className="flex items-center justify-between"><div><h4 className="font-bold">Question Builder</h4><p className="mt-1 text-xs text-slate-500">প্রতিটি প্রশ্নের ফর্ম পূরণ করুন · মোট {examDraftQuestions.length}টি</p></div><span className="rounded-full bg-violet-400/10 px-3 py-1.5 text-xs font-bold text-violet-200">{examDraftQuestions.filter(q=>q.question.trim()&&q.options.every(o=>o.trim())).length}/{eventQuestionCount} ready</span></div>
+              <div className="max-h-[68vh] space-y-4 overflow-y-auto pr-1">{examDraftQuestions.map((q,i)=><article key={i} className="rounded-2xl border border-white/10 bg-[#0b1120]/80 p-4 sm:p-5">
+                <div className="mb-4 flex items-center justify-between"><h5 className="font-bold text-cyan-100">Question {String(i+1).padStart(2,"0")}</h5><span className="text-[10px] text-slate-500">MCQ · {i+1} of {eventQuestionCount}</span></div>
+                <div className="grid gap-3 sm:grid-cols-3"><label className="text-xs text-slate-400">বিষয়<select value={q.subject} onChange={e=>updateExamDraftQuestion(i,{subject:e.target.value})} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white">{subjects.filter(x=>x!=="All").map(x=><option key={x}>{x}</option>)}</select></label><label className="text-xs text-slate-400">অধ্যায় / টপিক<input value={q.topic} onChange={e=>updateExamDraftQuestion(i,{topic:e.target.value})} placeholder="টপিকের নাম" className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label><label className="text-xs text-slate-400">কঠিনতার মান<select value={q.difficulty} onChange={e=>updateExamDraftQuestion(i,{difficulty:e.target.value as ExamDraftQuestion["difficulty"]})} className="mt-1 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"><option value="easy">সহজ</option><option value="medium">মাঝারি</option><option value="hard">কঠিন</option></select></label></div>
+                <label className="mt-3 block text-xs font-semibold text-slate-300">প্রশ্ন<textarea value={q.question} onChange={e=>updateExamDraftQuestion(i,{question:e.target.value})} placeholder={"প্রশ্ন "+(i+1)+" লিখুন..."} className="mt-1 min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm leading-6 text-white"/></label>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">{q.options.map((option,j)=><label key={j} className={"flex items-center gap-2 rounded-xl border p-3 "+(q.answer_index===j?"border-emerald-300/30 bg-emerald-400/[.06]":"border-white/10 bg-[#101525]")}><input type="radio" name={"exam-question-"+i} checked={q.answer_index===j} onChange={()=>updateExamDraftQuestion(i,{answer_index:j})} className="h-4 w-4 accent-emerald-400"/><span className="text-[10px] font-bold text-slate-500">{String.fromCharCode(65+j)}</span><input value={option} onChange={e=>updateExamDraftQuestion(i,{options:q.options.map((v,k)=>k===j?e.target.value:v)})} placeholder={"Option "+String.fromCharCode(65+j)} className="min-w-0 flex-1 bg-transparent text-sm text-white outline-none"/></label>)}</div>
+                <label className="mt-3 block text-xs text-slate-400">ব্যাখ্যা / সমাধান<textarea value={q.explanation} onChange={e=>updateExamDraftQuestion(i,{explanation:e.target.value})} placeholder="সঠিক উত্তর কেন সঠিক—লিখুন..." className="mt-1 min-h-16 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm text-white"/></label>
+              </article>)}</div>
+              <div className="sticky bottom-0 flex flex-wrap gap-2 border-t border-white/10 bg-[#0b1120]/95 py-3 backdrop-blur"><button type="button" onClick={()=>setExamWizardStep(1)} className="rounded-xl border border-white/15 px-4 py-3 text-sm text-slate-300">Back</button><button type="button" disabled={examPublishing} onClick={()=>void publishScheduledExam()} className="flex-1 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 px-4 py-3 text-sm font-bold text-slate-950 disabled:opacity-50">{examPublishing?"প্রশ্ন ও পরীক্ষা প্রকাশ হচ্ছে...":"Publish Exam · "+eventQuestionCount+" Questions"}</button></div>
+            </div>}
+          </section>
 
           <section className="space-y-4 rounded-2xl border border-violet-300/20 bg-gradient-to-br from-violet-500/[.08] to-cyan-400/[.03] p-5">
             <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="text-lg font-bold">Question Studio</h3><p className="mt-1 text-xs text-slate-400">একটি করে প্রশ্ন তৈরি অথবা একসঙ্গে অনেক প্রশ্ন Import করুন</p></div><span className="rounded-full border border-violet-300/20 bg-violet-400/10 px-3 py-1 text-[11px] text-violet-200">ADMIN BUILDER</span></div>
