@@ -60,8 +60,8 @@ begin
 
     if nullif(btrim(v_question->>'question'), '') is null then raise exception 'প্রতিটি প্রশ্নের লেখা পূরণ করুন।'; end if;
     if jsonb_typeof(v_options) <> 'array' or jsonb_array_length(v_options) <> 4 then raise exception 'প্রতিটি প্রশ্নে ঠিক চারটি অপশন দিতে হবে।'; end if;
-    if exists (select 1 from jsonb_array_elements_text(v_options) as option_value where btrim(option_value) = '') then raise exception 'কোনো অপশন খালি রাখা যাবে না।'; end if;
-    if v_answer_index < 0 or v_answer_index > 3 then raise exception 'প্রতিটি প্রশ্নের সঠিক উত্তর A, B, C অথবা D নির্ধারণ করুন।'; end if;
+    if exists (select 1 from jsonb_array_elements_text(v_options) as opt(value) where btrim(opt.value) = '') then raise exception 'কোনো অপশন খালি রাখা যাবে না।'; end if;
+    if v_answer_index is null or v_answer_index < 0 or v_answer_index > 3 then raise exception 'প্রতিটি প্রশ্নের সঠিক উত্তর A, B, C অথবা D নির্ধারণ করুন।'; end if;
     if v_difficulty not in ('easy','medium','hard') then raise exception 'প্রশ্নের কঠিনতার মান সঠিক নয়।'; end if;
 
     insert into public.job_questions (
