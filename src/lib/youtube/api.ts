@@ -161,7 +161,8 @@ export function parseYouTubeSource(input: string): { type: "playlist"; id: strin
     if (host !== "youtube.com" && host !== "youtu.be" && host !== "youtube-nocookie.com") return null;
     const playlistId = url.searchParams.get("list");
     if (playlistId && /^[A-Za-z0-9_-]{10,80}$/.test(playlistId)) return { type: "playlist", id: playlistId };
-    const videoId = host === "youtu.be" ? url.pathname.split("/").filter(Boolean)[0] : url.searchParams.get("v") ?? url.pathname.split("/").filter(Boolean).at(-1);
+    const pathSegments = url.pathname.split("/").filter(Boolean);
+    const videoId = host === "youtu.be" ? pathSegments[0] : url.searchParams.get("v") ?? pathSegments[pathSegments.length - 1];
     if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId)) return { type: "video", id: videoId };
     return null;
   } catch {
