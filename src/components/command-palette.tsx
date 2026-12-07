@@ -107,6 +107,7 @@ export function CommandPalette() {
             <Command.Item value="study tools notes bookmarks analytics" onSelect={() => go("/study-tools")} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-200 outline-none data-[selected=true]:bg-violet-500/15 data-[selected=true]:text-white">
               <StickyNote size={17} className="text-amber-300" /> Notes, bookmarks and analytics
             </Command.Item>
+            <Command.Item value="BCS job prep job solution PDF MCQ exam negative marking admin" onSelect={() => go("/job-prep")} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-200 outline-none data-[selected=true]:bg-violet-500/15 data-[selected=true]:text-white"><BookOpen size={17} className="text-amber-300" /> BCS Job Prep Master Edition</Command.Item>
             <Command.Item value="focus lab pomodoro planner flashcards" onSelect={() => go("/focus")} className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-3 text-sm text-slate-200 outline-none data-[selected=true]:bg-violet-500/15 data-[selected=true]:text-white">
               <Timer size={17} className="text-emerald-300" /> Focus Lab and study planner
             </Command.Item>
