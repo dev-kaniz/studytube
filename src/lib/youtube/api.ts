@@ -115,6 +115,61 @@ export async function getChannelPlaylists(channelId: string, maxResults = 50): P
   return result.items ?? [];
 }
 
+export async function getPlaylistDetails(playlistId: string): Promise<YouTubePlaylist> {
+  const result = await youtubeGet<{ items?: YouTubePlaylist[] }>("playlists", {
+    part: "snippet,contentDetails",
+    id: playlistId,
+    maxResults: "1"
+  });
+  const playlist = result.items?.[0];
+  if (!playlist) throw new Error("YouTube playlist not found or it is private.");
+  return playlist;
+}
+
+export async function getPlaylistVideos(playlistId: string, maxResults = 50): Promise<YouTubeVideo[]> {
+  const playlist = await youtubeGet<{ items?: Array<{ contentDetails?: { videoId?: string } }> }>("playlistItems", {
+    part: "contentDetails",
+    playlistId,
+    maxResults: String(Math.min(Math.max(maxResults, 1), 50))
+  });
+  const ids = (playlist.items ?? []).map(item => item.contentDetails?.videoId).filter((id): id is string => Boolean(id));
+  if (!ids.length) return [];
+  const details = await youtubeGet<{ items?: YouTubeVideo[] }>("videos", {
+    part: "snippet,contentDetails,statistics,liveStreamingDetails",
+    id: ids.join(",")
+  });
+  const byId = new Map((details.items ?? []).map(video => [video.id, video]));
+  return ids.map(id => byId.get(id)).filter((video): video is YouTubeVideo => Boolean(video));
+}
+
+export async function getYouTubeVideo(videoId: string): Promise<YouTubeVideo> {
+  const result = await youtubeGet<{ items?: YouTubeVideo[] }>("videos", {
+    part: "snippet,contentDetails,statistics,liveStreamingDetails",
+    id: videoId
+  });
+  const video = result.items?.[0];
+  if (!video) throw new Error("YouTube video not found or it is unavailable.");
+  return video;
+}
+
+export function parseYouTubeSource(input: string): { type: "playlist"; id: string } | { type: "video"; id: string } | null {
+  const value = input.trim();
+  if (!value || value.length > 500) return null;
+  try {
+    const url = new URL(value.startsWith("http") ? value : "https://" + value);
+    const host = url.hostname.toLowerCase().replace(/^www\./, "").replace(/^m\./, "");
+    if (host !== "youtube.com" && host !== "youtu.be" && host !== "youtube-nocookie.com") return null;
+    const playlistId = url.searchParams.get("list");
+    if (playlistId && /^[A-Za-z0-9_-]{10,80}$/.test(playlistId)) return { type: "playlist", id: playlistId };
+    const videoId = host === "youtu.be" ? url.pathname.split("/").filter(Boolean)[0] : url.searchParams.get("v") ?? url.pathname.split("/").filter(Boolean).at(-1);
+    if (videoId && /^[A-Za-z0-9_-]{11}$/.test(videoId)) return { type: "video", id: videoId };
+    return null;
+  } catch {
+    if (/^[A-Za-z0-9_-]{11}$/.test(value)) return { type: "video", id: value };
+    return null;
+  }
+}
+
 export async function getChannelVideos(uploadsPlaylistId: string, maxResults = 50): Promise<YouTubeVideo[]> {
   const playlist = await youtubeGet<{ items?: Array<{ contentDetails?: { videoId?: string } }> }>("playlistItems", {
     part: "contentDetails", playlistId: uploadsPlaylistId, maxResults: String(Math.min(Math.max(maxResults, 1), 50))
