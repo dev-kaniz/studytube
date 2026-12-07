@@ -540,6 +540,85 @@ export type Database = {
         }
         Relationships: []
       }
+      job_exam_registrations: {
+        Row: {
+          exam_id: string
+          registered_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          exam_id: string
+          registered_at?: string
+          user_id: string
+        }
+        Update: {
+          exam_id?: string
+          registered_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_exam_registrations_exam_id_fkey"
+            columns: ["exam_id"]
+            isOneToOne: false
+            referencedRelation: "job_exams"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_exams: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string
+          duration_minutes: number
+          ends_at: string
+          exam_category: string
+          id: string
+          max_participants: number | null
+          negative_mark: number
+          question_ids: string[]
+          starts_at: string
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          duration_minutes?: number
+          ends_at: string
+          exam_category?: string
+          id?: string
+          max_participants?: number | null
+          negative_mark?: number
+          question_ids?: string[]
+          starts_at: string
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          duration_minutes?: number
+          ends_at?: string
+          exam_category?: string
+          id?: string
+          max_participants?: number | null
+          negative_mark?: number
+          question_ids?: string[]
+          starts_at?: string
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       job_question_bookmarks: {
         Row: {
           created_at: string
@@ -1127,6 +1206,17 @@ export type Database = {
         }[]
       }
       ff_get_user_stats: { Args: { p_period?: string }; Returns: Json }
+      get_job_leaderboard: {
+        Args: { limit_count?: number }
+        Returns: {
+          best_score: number
+          display_name: string
+          exams_completed: number
+          rank: number
+          total_score: number
+        }[]
+      }
+      is_job_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
     }
     Enums: {
       video_type: "video" | "short" | "live" | "upcoming" | "past_live"
