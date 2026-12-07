@@ -182,7 +182,10 @@ export default function WatchPage() {
             event.target.setVolume(85);
             if (lastPositionRef.current > 0) event.target.seekTo(lastPositionRef.current, true);
             setReady(true);
-            setDuration(event.target.getDuration());\n            const levels = event.target.getAvailableQualityLevels?.() ?? [];\n            setAvailableQualities(levels);\n            setQuality(event.target.getPlaybackQuality?.() ?? "auto");
+            setDuration(event.target.getDuration());
+            const levels = event.target.getAvailableQualityLevels?.() ?? [];
+            setAvailableQualities(levels);
+            setQuality(event.target.getPlaybackQuality?.() ?? "default");
           },
           onStateChange: event => {
             const states = window.YT?.PlayerState;
