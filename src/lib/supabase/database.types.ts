@@ -105,6 +105,566 @@ export type Database = {
         }
         Relationships: []
       }
+      ff_achievement_catalog: {
+        Row: {
+          code: string
+          created_at: string
+          description_bn: string
+          description_en: string
+          title_bn: string
+          title_en: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          created_at?: string
+          description_bn: string
+          description_en: string
+          title_bn: string
+          title_en: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          description_bn?: string
+          description_en?: string
+          title_bn?: string
+          title_en?: string
+        }
+        Relationships: []
+      }
+      ff_achievements: {
+        Row: {
+          achievement_code: string
+          unlocked_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          achievement_code: string
+          unlocked_at?: string
+          user_id: string
+        }
+        Update: {
+          achievement_code?: string
+          unlocked_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ff_achievements_achievement_code_fkey"
+            columns: ["achievement_code"]
+            isOneToOne: false
+            referencedRelation: "ff_achievement_catalog"
+            referencedColumns: ["code"]
+          },
+        ]
+      }
+      ff_daily_stats: {
+        Row: {
+          completed_sessions: number
+          focus_seconds: number
+          stat_date: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed_sessions?: number
+          focus_seconds?: number
+          stat_date: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          completed_sessions?: number
+          focus_seconds?: number
+          stat_date?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ff_favorites: {
+        Row: {
+          created_at: string
+          id: string
+          thumbnail_url: string
+          title: string
+          user_id: string
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          thumbnail_url?: string
+          title: string
+          user_id: string
+          youtube_video_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          thumbnail_url?: string
+          title?: string
+          user_id?: string
+          youtube_video_id?: string
+        }
+        Relationships: []
+      }
+      ff_playlist_videos: {
+        Row: {
+          created_at: string
+          playlist_id: string
+          position: number
+          video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          playlist_id: string
+          position?: number
+          video_id: string
+        }
+        Update: {
+          created_at?: string
+          playlist_id?: string
+          position?: number
+          video_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ff_playlist_videos_playlist_id_fkey"
+            columns: ["playlist_id"]
+            isOneToOne: false
+            referencedRelation: "ff_playlists"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ff_playlist_videos_video_id_fkey"
+            columns: ["video_id"]
+            isOneToOne: false
+            referencedRelation: "ff_videos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ff_playlists: {
+        Row: {
+          created_at: string
+          description: string
+          id: string
+          title: string
+          updated_at: string
+          user_id: string
+          visibility: string
+          youtube_playlist_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          description?: string
+          id?: string
+          title: string
+          updated_at?: string
+          user_id: string
+          visibility?: string
+          youtube_playlist_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          description?: string
+          id?: string
+          title?: string
+          updated_at?: string
+          user_id?: string
+          visibility?: string
+          youtube_playlist_id?: string | null
+        }
+        Relationships: []
+      }
+      ff_profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          display_name: string
+          id: string
+          locale: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string
+          id: string
+          locale?: string
+          updated_at?: string
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          display_name?: string
+          id?: string
+          locale?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ff_push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ff_queue_items: {
+        Row: {
+          created_at: string
+          id: string
+          position: number
+          thumbnail_url: string
+          title: string
+          user_id: string
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          position?: number
+          thumbnail_url?: string
+          title: string
+          user_id: string
+          youtube_video_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          position?: number
+          thumbnail_url?: string
+          title?: string
+          user_id?: string
+          youtube_video_id?: string
+        }
+        Relationships: []
+      }
+      ff_sessions: {
+        Row: {
+          completed: boolean
+          created_at: string
+          ended_at: string | null
+          focus_seconds: number
+          id: string
+          planned_seconds: number
+          session_type: string
+          started_at: string
+          subject: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          completed?: boolean
+          created_at?: string
+          ended_at?: string | null
+          focus_seconds?: number
+          id?: string
+          planned_seconds: number
+          session_type?: string
+          started_at?: string
+          subject?: string
+          user_id: string
+        }
+        Update: {
+          completed?: boolean
+          created_at?: string
+          ended_at?: string | null
+          focus_seconds?: number
+          id?: string
+          planned_seconds?: number
+          session_type?: string
+          started_at?: string
+          subject?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ff_settings: {
+        Row: {
+          accent: string
+          break_minutes: number
+          daily_goal_minutes: number
+          focus_minutes: number
+          locale: string
+          notifications_enabled: boolean
+          sound_enabled: boolean
+          theme: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          accent?: string
+          break_minutes?: number
+          daily_goal_minutes?: number
+          focus_minutes?: number
+          locale?: string
+          notifications_enabled?: boolean
+          sound_enabled?: boolean
+          theme?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          accent?: string
+          break_minutes?: number
+          daily_goal_minutes?: number
+          focus_minutes?: number
+          locale?: string
+          notifications_enabled?: boolean
+          sound_enabled?: boolean
+          theme?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      ff_videos: {
+        Row: {
+          created_at: string
+          duration_seconds: number | null
+          id: string
+          thumbnail_url: string
+          title: string
+          user_id: string
+          youtube_video_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          thumbnail_url?: string
+          title: string
+          user_id: string
+          youtube_video_id: string
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number | null
+          id?: string
+          thumbnail_url?: string
+          title?: string
+          user_id?: string
+          youtube_video_id?: string
+        }
+        Relationships: []
+      }
+      job_exam_attempts: {
+        Row: {
+          answers: NonNullable<Json>
+          completed_at: string
+          correct_count: number
+          created_at: string
+          exam_mode: string
+          exam_title: string
+          final_score: number
+          id: string
+          negative_marks: number
+          raw_score: number
+          skipped_count: number
+          time_taken_seconds: number
+          total_questions: number
+          user_id: string
+          wrong_count: number
+        }
+        ComputedFields: never
+        Insert: {
+          answers?: NonNullable<Json>
+          completed_at?: string
+          correct_count?: number
+          created_at?: string
+          exam_mode?: string
+          exam_title?: string
+          final_score?: number
+          id?: string
+          negative_marks?: number
+          raw_score?: number
+          skipped_count?: number
+          time_taken_seconds?: number
+          total_questions: number
+          user_id: string
+          wrong_count?: number
+        }
+        Update: {
+          answers?: NonNullable<Json>
+          completed_at?: string
+          correct_count?: number
+          created_at?: string
+          exam_mode?: string
+          exam_title?: string
+          final_score?: number
+          id?: string
+          negative_marks?: number
+          raw_score?: number
+          skipped_count?: number
+          time_taken_seconds?: number
+          total_questions?: number
+          user_id?: string
+          wrong_count?: number
+        }
+        Relationships: []
+      }
+      job_question_bookmarks: {
+        Row: {
+          created_at: string
+          question_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          question_id: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          question_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "job_question_bookmarks_question_id_fkey"
+            columns: ["question_id"]
+            isOneToOne: false
+            referencedRelation: "job_questions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      job_questions: {
+        Row: {
+          answer_index: number
+          created_at: string
+          difficulty: string
+          exam_year: number | null
+          explanation: string
+          id: string
+          is_published: boolean
+          options: NonNullable<Json>
+          question: string
+          source_label: string
+          subject: string
+          tags: string[]
+          topic: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          answer_index: number
+          created_at?: string
+          difficulty?: string
+          exam_year?: number | null
+          explanation?: string
+          id?: string
+          is_published?: boolean
+          options: NonNullable<Json>
+          question: string
+          source_label?: string
+          subject: string
+          tags?: string[]
+          topic?: string
+          updated_at?: string
+        }
+        Update: {
+          answer_index?: number
+          created_at?: string
+          difficulty?: string
+          exam_year?: number | null
+          explanation?: string
+          id?: string
+          is_published?: boolean
+          options?: NonNullable<Json>
+          question?: string
+          source_label?: string
+          subject?: string
+          tags?: string[]
+          topic?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      job_resources: {
+        Row: {
+          category: string
+          created_at: string
+          created_by: string | null
+          description: string
+          exam_name: string
+          file_url: string
+          id: string
+          is_published: boolean
+          published_year: number | null
+          resource_type: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          exam_name?: string
+          file_url: string
+          id?: string
+          is_published?: boolean
+          published_year?: number | null
+          resource_type?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          exam_name?: string
+          file_url?: string
+          id?: string
+          is_published?: boolean
+          published_year?: number | null
+          resource_type?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notes: {
         Row: {
           content: string
@@ -206,6 +766,7 @@ export type Database = {
           display_name: string
           id: string
           locale: string
+          role: string
           theme: string
           timezone: string
           updated_at: string
@@ -218,6 +779,7 @@ export type Database = {
           display_name?: string
           id: string
           locale?: string
+          role?: string
           theme?: string
           timezone?: string
           updated_at?: string
@@ -229,6 +791,7 @@ export type Database = {
           display_name?: string
           id?: string
           locale?: string
+          role?: string
           theme?: string
           timezone?: string
           updated_at?: string
@@ -541,7 +1104,29 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      ff_cleanup_old_sessions: {
+        Args: Record<PropertyKey, never>
+        Returns: number
+      }
+      ff_consume_rate_limit: {
+        Args: { p_bucket: string; p_limit: number; p_window_seconds: number }
+        Returns: boolean
+      }
+      ff_get_streak_calendar: {
+        Args: { p_year: number }
+        Returns: {
+          day: string
+          focus_minutes: number
+        }[]
+      }
+      ff_get_top_subjects: {
+        Args: { p_limit?: number }
+        Returns: {
+          subject: string
+          total_minutes: number
+        }[]
+      }
+      ff_get_user_stats: { Args: { p_period?: string }; Returns: Json }
     }
     Enums: {
       video_type: "video" | "short" | "live" | "upcoming" | "past_live"
