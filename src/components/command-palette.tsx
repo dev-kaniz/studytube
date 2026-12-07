@@ -134,7 +134,7 @@ export function CommandPalette() {
             </div>
           </section>
         </div>
-      )}ialog>
+      )}
     </>
   );
 }
