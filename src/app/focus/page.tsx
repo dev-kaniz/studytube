@@ -207,12 +207,12 @@ export default function FocusStudioPage() {
 
       <header className="mb-7 grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
         <div><p className="text-xs font-bold uppercase tracking-[.28em]" style={{ color: theme.accent }}>STUDYTUBE • FOCUS LAB</p><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Make time <span style={{ color: theme.accent }}>count.</span></h1><p className="mt-2 max-w-xl text-sm text-slate-400">A colorful, distraction-light space for deep work, mindful breaks and active recall.</p></div>
-        <div ref={clockPanelRef} className="flex flex-col justify-center rounded-2xl border border-white/10 bg-white/[.045] px-5 py-4 text-right shadow-2xl backdrop-blur-xl [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[100] [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:bg-[#080914] [&:fullscreen]:text-center">
+        <div ref={clockPanelRef} className="flex flex-col justify-center rounded-2xl border border-white/10 bg-white/[.045] px-5 py-4 text-center shadow-2xl backdrop-blur-xl [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[100] [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:bg-[#080914] [&:fullscreen]:text-center">
           <button onClick={toggleFullscreen} className="mb-3 inline-flex items-center justify-center gap-2 self-end rounded-xl border border-white/10 bg-white/[.06] px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/10" aria-label={full ? "Exit clock fullscreen" : "Clock fullscreen"}>
             {full ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
             {full ? "Exit clock fullscreen" : "Clock fullscreen"}
           </button>
-          <div className="text-right [&:fullscreen]:text-center">
+          <div className="text-center">
             <p className="text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your local time</p>
             <p className="mt-1 font-mono text-3xl font-black tracking-wider tabular-nums sm:text-4xl" style={{ color: theme.accent }}>{clockTime}</p>
             <p className="mt-1 text-xs text-slate-500">{clockDate}</p>
