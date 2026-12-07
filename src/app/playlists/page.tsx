@@ -79,7 +79,19 @@ export default function MyPlaylistsPage(){
     event.preventDefault();
     const input=playlistUrl.trim();
     if(!input){toast.error("একটি YouTube playlist link দিন");return;}
-    if(!/(youtube\\.com|youtu\\.be)/i.test(input)){toast.error("সঠিক YouTube playlist URL দিন");return;}
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(input.startsWith("http") ? input : "https://" + input);
+    } catch {
+      toast.error("সঠিক YouTube playlist URL দিন");
+      return;
+    }
+    const host = parsedUrl.hostname.toLowerCase().replace(/^www\\./, "").replace(/^m\\./, "");
+    const playlistId = parsedUrl.searchParams.get("list");
+    if (!["youtube.com", "youtu.be", "youtube-nocookie.com"].includes(host) || !playlistId || !/^[A-Za-z0-9_-]{10,80}$/.test(playlistId)) {
+      toast.error("একটি বৈধ YouTube playlist URL দিন (লিংকে list= থাকা প্রয়োজন)");
+      return;
+    }
     setAdding(true);
     try{
       const response=await fetch("/api/youtube/add-item",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({input})});
