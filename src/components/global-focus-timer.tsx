@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ChevronDown, Pause, Play, RotateCcw, Timer, X, Video } from "lucide-react";
@@ -19,7 +19,7 @@ export function GlobalFocusTimer() {
   const [timer,setTimer] = useState<TimerState>(initial);
   const [ready,setReady] = useState(false);
   const [expanded,setExpanded] = useState(false);
-  const [lastVideo,setLastVideo] = useState<LastVideo | null>(null);
+  const [lastVideo,setLastVideo] = useState<LastVideo | null>(null);\n  const [floatingPosition,setFloatingPosition] = useState<{x:number;y:number}|null>(null);\n  const dragRef = useRef<{pointerId:number; offsetX:number; offsetY:number}|null>(null);\n  const floatingRef = useRef<HTMLElement|null>(null);
 
   useEffect(() => {
     try {
@@ -38,7 +38,7 @@ export function GlobalFocusTimer() {
         }
         setTimer({ mode, remaining, endAt: running ? Date.now() + remaining * 1000 : null, running, cycles: Math.max(0, Number(saved.cycles) || 0) });
       }
-      const rawLast = localStorage.getItem("studytube-last-video");
+      const rawPosition = localStorage.getItem("studytube-focus-widget-position");\n      if (rawPosition) {\n        const savedPosition = JSON.parse(rawPosition) as {x:number;y:number};\n        if (Number.isFinite(savedPosition.x) && Number.isFinite(savedPosition.y)) setFloatingPosition(savedPosition);\n      }\n      const rawLast = localStorage.getItem("studytube-last-video");
       if (rawLast) {
         const parsed = JSON.parse(rawLast) as LastVideo;
         if (/^[A-Za-z0-9_-]{11}$/.test(parsed.id)) setLastVideo(parsed);
@@ -96,7 +96,7 @@ export function GlobalFocusTimer() {
   }
 
   if (pathname === "/login" || pathname === "/signup") return null;
-  return <aside aria-label="Sticky study controls" className="fixed bottom-3 left-1/2 z-[70] w-fit max-w-[calc(100vw-20px)] -translate-x-1/2">
+  return <aside ref={floatingRef} aria-label="Sticky study controls" onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} style={floatingPosition ? {left:floatingPosition.x,top:floatingPosition.y,bottom:"auto",transform:"none"} : undefined} className={"fixed z-[70] w-fit max-w-[calc(100vw-20px)] "+(floatingPosition ? "" : "bottom-3 left-1/2 -translate-x-1/2")}>
     {expanded ? <div className="w-[min(92vw,360px)] overflow-hidden rounded-2xl border border-violet-300/20 bg-[#10101b]/95 shadow-[0_18px_70px_rgba(0,0,0,.55)] backdrop-blur-2xl">
       <div className="flex items-center gap-2 px-3 py-2.5">
         <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-violet-400/15 text-violet-200"><Timer size={16}/></div>
