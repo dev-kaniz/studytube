@@ -136,8 +136,8 @@ export async function GET(request: NextRequest) {
         const { error: syncError } = await supabase.from("videos").upsert(rows, { onConflict: "user_id,youtube_video_id" });
         if (syncError) throw syncError;
         const refreshed = await supabase.from("videos")
-          .select("id,youtube_video_id,title,description,thumbnail_url,published_at,duration_seconds,video_type,view_count")
-          .eq("user_id", user.id).eq("playlist_id", playlist.id).order("published_at", { ascending: false });
+          .select("id,youtube_video_id,title,description,thumbnail_url,published_at,duration_seconds,video_type,view_count,playlist_position")
+          .eq("user_id", user.id).eq("playlist_id", playlist.id).order("playlist_position", { ascending: true, nullsFirst: false }).order("published_at", { ascending: false });
         if (refreshed.error) throw refreshed.error;
         videos = refreshed.data;
       }
