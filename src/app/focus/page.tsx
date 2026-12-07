@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Brain, Calculator, Check, Circle, Clock3, Maximize2, Minimize2, Moon, Pause, Play, Plus, RotateCcw, Sparkles, Sun, Timer, Trash2, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, Brain, Calculator, Check, Circle, Maximize2, Minimize2, Pause, Play, Plus, RotateCcw, Sparkles, Sun, Timer, Trash2, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 
 type Mode = "focus" | "short" | "long" | "custom";
@@ -159,10 +159,21 @@ export default function FocusStudioPage() {
   }
   async function toggleFullscreen() {
     try {
-      if (!document.fullscreenElement) await clockPanelRef.current?.requestFullscreen();
-      else await document.exitFullscreen();
-    } catch { toast.error("Clock fullscreen is not supported by this browser."); }
+      if (!document.fullscreenElement) {
+        const panel = clockPanelRef.current;
+        if (!panel?.requestFullscreen) {
+          toast.error("এই ব্রাউজারে ঘড়ির fullscreen সমর্থিত নয়।");
+          return;
+        }
+        await panel.requestFullscreen();
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      toast.error("ঘড়িটি fullscreen করা যায়নি।");
+    }
   }
+
   function addTask(e: React.FormEvent) { e.preventDefault(); const text = taskText.trim(); if (!text) return; setTasks(v => [{ id: safeId(), text, done: false }, ...v]); setTaskText(""); }
   function addCard(e: React.FormEvent) { e.preventDefault(); if (!front.trim() || !back.trim()) return; setCards(v => [...v, { id: safeId(), front: front.trim(), back: back.trim() }]); setFront(""); setBack(""); toast.success("Flashcard saved."); }
   function calcInput(value: string) {
@@ -196,22 +207,16 @@ export default function FocusStudioPage() {
 
       <header className="mb-7 grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
         <div><p className="text-xs font-bold uppercase tracking-[.28em]" style={{ color: theme.accent }}>STUDYTUBE • FOCUS LAB</p><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Make time <span style={{ color: theme.accent }}>count.</span></h1><p className="mt-2 max-w-xl text-sm text-slate-400">A colorful, distraction-light space for deep work, mindful breaks and active recall.</p></div>
-        <div ref={clockPanelRef} className="relative rounded-2xl border border-white/10 bg-[#0c0d1b] px-5 py-3 text-right shadow-2xl backdrop-blur-xl [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:flex-col [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen]:gap-6 [&:fullscreen]:bg-[#080914] [&:fullscreen]:text-center">
-          <button onClick={toggleFullscreen} className="mb-2 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-white/10"><Maximize2 size={13}/>{full ? "Exit clock fullscreen" : "Clock fullscreen"}</button>
-          <p className="text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your local time</p>
-          <div className="relative mx-auto mt-3 grid h-48 w-48 place-items-center sm:h-56 sm:w-56">
-            <div className="absolute inset-0 rounded-full blur-2xl opacity-25 animate-pulse" style={{ background: theme.ring }}/>
-            <svg viewBox="0 0 200 200" className="absolute inset-0 h-full w-full -rotate-90">
-              <circle cx="100" cy="100" r="88" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="7"/>
-              <circle cx="100" cy="100" r="88" fill="none" stroke={theme.ring} strokeWidth="7" strokeLinecap="round" strokeDasharray={String(2*Math.PI*88)} strokeDashoffset={String(2*Math.PI*88*(1-clock.getMinutes()/60))} className="transition-all duration-500"/>
-              <circle cx="100" cy="100" r="72" fill="none" stroke="rgba(255,255,255,.055)" strokeWidth="2" strokeDasharray="3 7"/>
-              <circle cx="100" cy="100" r="65" fill="none" stroke="rgba(255,255,255,.09)" strokeWidth="5"/>
-              <circle cx="100" cy="100" r="65" fill="none" stroke={theme.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={String(2*Math.PI*65)} strokeDashoffset={String(2*Math.PI*65*(1-clock.getSeconds()/60))} className="transition-all duration-200"/>
-            </svg>
-            <div className="relative text-center"><p className="font-mono text-3xl font-black tracking-tight tabular-nums sm:text-4xl" style={{ color: theme.accent }}>{clockTime}</p><p className="mt-2 text-[10px] uppercase tracking-[.2em] text-slate-500">Hour · Minute · Second</p></div>
+        <div ref={clockPanelRef} className="flex flex-col justify-center rounded-2xl border border-white/10 bg-white/[.045] px-5 py-4 text-right shadow-2xl backdrop-blur-xl [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[100] [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:bg-[#080914] [&:fullscreen]:text-center">
+          <button onClick={toggleFullscreen} className="mb-3 inline-flex items-center justify-center gap-2 self-end rounded-xl border border-white/10 bg-white/[.06] px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/10" aria-label={full ? "Exit clock fullscreen" : "Clock fullscreen"}>
+            {full ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
+            {full ? "Exit clock fullscreen" : "Clock fullscreen"}
+          </button>
+          <div className="text-right [&:fullscreen]:text-center">
+            <p className="text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your local time</p>
+            <p className="mt-1 font-mono text-3xl font-black tracking-wider tabular-nums sm:text-4xl" style={{ color: theme.accent }}>{clockTime}</p>
+            <p className="mt-1 text-xs text-slate-500">{clockDate}</p>
           </div>
-          <p className="mt-2 text-xs text-slate-500">{clockDate}</p>
-          <div className="mt-3 flex justify-center gap-4 text-[10px] font-semibold uppercase tracking-widest"><span style={{color:theme.ring}}>● Minute</span><span style={{color:theme.accent}}>● Second</span></div>
         </div>
       </header>
 
