@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { ArrowLeft, LoaderCircle, Play, ListVideo, ExternalLink } from "lucide-react";
 import { toast } from "sonner";
 
-type Video = { id: string; youtube_video_id: string; title: string; description: string; thumbnail_url: string; published_at: string | null; duration_seconds: number | null; video_type: string; view_count: number | null };
+type Video = { id: string; youtube_video_id: string; title: string; description: string; thumbnail_url: string; published_at: string | null; duration_seconds: number | null; video_type: string; view_count: number | null; playlist_position: number | null };
 type Playlist = { id: string; youtube_playlist_id: string; title: string; description: string; thumbnail_url: string; item_count: number; is_saved: boolean };
 
 function duration(seconds: number | null) {
