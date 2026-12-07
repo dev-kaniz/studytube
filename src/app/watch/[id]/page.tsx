@@ -109,6 +109,10 @@ export default function WatchPage() {
         throw new Error(payload.error ?? "Progress save failed.");
       }
       lastPositionRef.current = current;
+      try {
+        localStorage.setItem("studytube-last-video", JSON.stringify({ id: videoId, title: info.title, position: current, updatedAt: Date.now() }));
+        window.dispatchEvent(new Event("studytube-last-video-updated"));
+      } catch { /* Resume shortcut is optional when storage is unavailable. */ }
     } catch (saveError) {
       toast.error(saveError instanceof Error ? saveError.message : "Progress save failed.");
     } finally {
@@ -138,8 +142,9 @@ export default function WatchPage() {
       ]);
       if (cancelled) return;
       const progressPayload = await progressResponse.json() as { progress: Progress | null };
+      const videoTitle = video?.title ?? "YouTube study session";
       setInfo({
-        title: video?.title ?? "YouTube study session",
+        title: videoTitle,
         description: video?.description ?? "",
         thumbnail_url: video?.thumbnail_url ?? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg",
         channelTitle: ""
@@ -147,6 +152,10 @@ export default function WatchPage() {
       watchedRef.current = progressPayload.progress?.watched_seconds ?? 0;
       lastPositionRef.current = progressPayload.progress?.position_seconds ?? 0;
       setPosition(lastPositionRef.current);
+      try {
+        localStorage.setItem("studytube-last-video", JSON.stringify({ id: videoId, title: videoTitle, position: lastPositionRef.current, updatedAt: Date.now() }));
+        window.dispatchEvent(new Event("studytube-last-video-updated"));
+      } catch { /* Resume shortcut is optional when storage is unavailable. */ }
       setLoading(false);
     }
     void initialise().catch(loadError => {
