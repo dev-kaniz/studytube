@@ -327,10 +327,10 @@ export default function WatchPage() {
     if (!player || !ready) return;
     const startSeconds = Math.max(0, Math.floor(player.getCurrentTime()));
     player.pauseVideo();
-    await saveProgress();
     window.dispatchEvent(new CustomEvent("studytube:pin-player", {
       detail: { videoId, title: info.title, startSeconds }
     }));
+    void saveProgress();
     toast.success("ভিডিওটি সব পেজের জন্য পিন করা হয়েছে");
   }
 
