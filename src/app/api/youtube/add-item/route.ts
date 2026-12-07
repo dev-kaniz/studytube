@@ -100,10 +100,38 @@ export async function GET(request: NextRequest) {
       .eq("user_id", user.id).eq("youtube_playlist_id", playlistId).maybeSingle();
     if (playlistError) throw playlistError;
     if (!playlist) return NextResponse.json({ error: "Playlist is not in your workspace. Add its YouTube URL first." }, { status: 404 });
-    const { data: videos, error: videosError } = await supabase.from("videos")
+    let { data: videos, error: videosError } = await supabase.from("videos")
       .select("id,youtube_video_id,title,description,thumbnail_url,published_at,duration_seconds,video_type,view_count")
       .eq("user_id", user.id).eq("playlist_id", playlist.id).order("published_at", { ascending: false });
     if (videosError) throw videosError;
+    if (!videos?.length) {
+      const remoteVideos = await getPlaylistVideos(playlistId, 50);
+      if (remoteVideos.length) {
+        const rows = remoteVideos.map(video => ({
+          user_id: user.id,
+          playlist_id: playlist.id,
+          youtube_video_id: video.id,
+          title: video.snippet.title,
+          description: video.snippet.description ?? "",
+          thumbnail_url: video.snippet.thumbnails?.high?.url ?? video.snippet.thumbnails?.medium?.url ?? video.snippet.thumbnails?.default?.url ?? "",
+          published_at: video.snippet.publishedAt ?? null,
+          duration_seconds: parseIsoDuration(video.contentDetails?.duration),
+          video_type: classifyVideo(video),
+          view_count: video.statistics?.viewCount ? Number(video.statistics.viewCount) : null,
+          like_count: video.statistics?.likeCount ? Number(video.statistics.likeCount) : null,
+          comment_count: video.statistics?.commentCount ? Number(video.statistics.commentCount) : null,
+          tags: video.snippet.tags ?? [],
+          is_saved: false
+        }));
+        const { error: syncError } = await supabase.from("videos").upsert(rows, { onConflict: "user_id,youtube_video_id" });
+        if (syncError) throw syncError;
+        const refreshed = await supabase.from("videos")
+          .select("id,youtube_video_id,title,description,thumbnail_url,published_at,duration_seconds,video_type,view_count")
+          .eq("user_id", user.id).eq("playlist_id", playlist.id).order("published_at", { ascending: false });
+        if (refreshed.error) throw refreshed.error;
+        videos = refreshed.data;
+      }
+    }
     return NextResponse.json({ playlist, videos: videos ?? [] });
   } catch (error) {
     return channelResponseError(error);
