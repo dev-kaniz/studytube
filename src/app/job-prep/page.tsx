@@ -12,13 +12,15 @@ import {
 
 type Question = {
   id: string; subject: string; topic: string; difficulty: "easy"|"medium"|"hard";
-  question: string; options: string[]; answer_index: number; explanation: string;
+  question: string; options: string[];
   source_label: string; exam_year: number|null;
 };
 type Resource = {
   id: string; title: string; category: string; description: string; resource_type: string;
   file_url: string; exam_name: string; published_year: number|null;
 };
+type ResultDetail = { question_id:string; question:string; options:string[]; selected:number|null; answer_index:number; explanation:string };
+type ResultSummary = { total_questions:number; correct_count:number; wrong_count:number; skipped_count:number; raw_score:number; negative_marks:number; final_score:number; time_taken_seconds:number };
 type Attempt = {
   id: string; exam_title: string; total_questions: number; correct_count: number;
   wrong_count: number; skipped_count: number; final_score: number; completed_at: string;
@@ -51,6 +53,8 @@ export default function JobPrepPage() {
   const [remaining,setRemaining] = useState(0);
   const [startedAt,setStartedAt] = useState(0);
   const [submitted,setSubmitted] = useState(false);
+  const [resultSummary,setResultSummary] = useState<ResultSummary|null>(null);
+  const [resultDetails,setResultDetails] = useState<Record<string,ResultDetail>>({});
   const [saving,setSaving] = useState(false);
   const [adminTitle,setAdminTitle] = useState("");
   const [adminUrl,setAdminUrl] = useState("");
@@ -70,7 +74,7 @@ export default function JobPrepPage() {
       setUserId(user.id);
       const [profileRes,questionRes,resourceRes,attemptRes,bookmarkRes]=await Promise.all([
         client.from("profiles").select("role").eq("id",user.id).maybeSingle(),
-        client.from("job_questions").select("id,subject,topic,difficulty,question,options,answer_index,explanation,source_label,exam_year").eq("is_published",true).order("subject").limit(500),
+        client.from("job_questions").select("id,subject,topic,difficulty,question,options,source_label,exam_year").eq("is_published",true).order("subject").limit(500),
         client.from("job_resources").select("id,title,category,description,resource_type,file_url,exam_name,published_year").eq("is_published",true).order("created_at",{ascending:false}),
         client.from("job_exam_attempts").select("id,exam_title,total_questions,correct_count,wrong_count,skipped_count,final_score,completed_at").order("completed_at",{ascending:false}).limit(10),
         client.from("job_question_bookmarks").select("question_id")
@@ -108,10 +112,10 @@ export default function JobPrepPage() {
 
   const subjects=useMemo(()=>["All",...Array.from(new Set(questions.map(q=>q.subject)))],[questions]);
   const filtered=useMemo(()=>questions.filter(q=>(subject==="All"||q.subject===subject)&&(!search||q.question.toLowerCase().includes(search.toLowerCase())||q.subject.toLowerCase().includes(search.toLowerCase()))),[questions,subject,search]);
-  const correct=examQuestions.filter(q=>answers[q.id]===q.answer_index).length;
-  const wrong=examQuestions.filter(q=>answers[q.id]!==undefined&&answers[q.id]!==q.answer_index).length;
-  const skipped=examQuestions.length-correct-wrong;
-  const finalScore=Math.max(0,correct-wrong*negative);
+  const correct=resultSummary?.correct_count??0;
+  const wrong=resultSummary?.wrong_count??0;
+  const skipped=resultSummary?.skipped_count??0;
+  const finalScore=resultSummary?.final_score??0;
 
   function startExam(nextMode:"practice"|"timed"|"full") {
     if(!questions.length){toast.error("প্রশ্নব্যাংক এখনো লোড হয়নি");return;}
@@ -126,26 +130,32 @@ export default function JobPrepPage() {
     setRemaining(nextMode==="practice"?0:duration*60);
     setStartedAt(Date.now());
     setSubmitted(false);
+    setResultSummary(null);
+    setResultDetails({});
     setTab(nextMode==="practice"?"practice":"exam");
   }
 
   async function submitExam(auto=false) {
     if(submitted||!examQuestions.length||saving)return;
     setSaving(true);
-    const c=examQuestions.filter(q=>answers[q.id]===q.answer_index).length;
-    const w=examQuestions.filter(q=>answers[q.id]!==undefined&&answers[q.id]!==q.answer_index).length;
-    const sk=examQuestions.length-c-w;
-    const score=Math.max(0,c-w*negative);
     const used=startedAt?Math.max(0,Math.floor((Date.now()-startedAt)/1000)):0;
-    setSubmitted(true);
     try{
-      const {error}=await db().from("job_exam_attempts").insert({
-        user_id:userId,exam_title:mode==="full"?"BCS Full Model Test":mode==="timed"?"Timed Job Exam":"Practice Session",
-        exam_mode:mode,total_questions:examQuestions.length,correct_count:c,wrong_count:w,skipped_count:sk,
-        raw_score:c,negative_marks:w*negative,final_score:score,time_taken_seconds:used,
-        answers:examQuestions.map(q=>({question_id:q.id,selected:answers[q.id]??null,correct:q.answer_index}))
+      const response=await fetch("/api/job-prep/submit",{
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({
+          exam_title:mode==="full"?"BCS Full Model Test":mode==="timed"?"Timed Job Exam":"Practice Session",
+          exam_mode:mode,
+          negative_mark:negative,
+          time_taken_seconds:used,
+          answers:examQuestions.map(q=>({question_id:q.id,selected:answers[q.id]??null}))
+        })
       });
-      if(error) throw error;
+      const payload=await response.json() as {error?:string;summary?:ResultSummary;details?:ResultDetail[]};
+      if(!response.ok||!payload.summary||!payload.details) throw new Error(payload.error??"Could not submit exam.");
+      setResultSummary(payload.summary);
+      setResultDetails(Object.fromEntries(payload.details.map(item=>[item.question_id,item])));
+      setSubmitted(true);
       toast.success(auto?"সময় শেষ—পরীক্ষা জমা হয়েছে":"পরীক্ষার ফলাফল সংরক্ষিত হয়েছে");
       await loadData();
     }catch(e){toast.error(e instanceof Error?e.message:"ফলাফল সংরক্ষণ হয়নি");}
@@ -226,7 +236,7 @@ export default function JobPrepPage() {
             <div className="grid gap-3">{activeQuestion?.options.map((option,i)=><button key={i} onClick={()=>setAnswers(old=>({...old,[activeQuestion.id]:i}))} className={"flex items-center gap-3 rounded-xl border p-4 text-left text-sm transition "+(answers[activeQuestion.id]===i?"border-violet-300/50 bg-violet-500/15 text-white":"border-white/10 bg-black/10 text-slate-300 hover:border-white/20 hover:bg-white/5")}><span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 text-xs font-bold">{String.fromCharCode(65+i)}</span>{option}</button>)}</div>
             <div className="mt-7 flex flex-wrap items-center justify-between gap-3"><button disabled={current===0} onClick={()=>setCurrent(x=>Math.max(0,x-1))} className="rounded-xl border border-white/10 px-4 py-3 text-xs disabled:opacity-30"><ChevronLeft size={15} className="mr-1 inline"/> Previous</button><button onClick={()=>setCurrent(x=>Math.min(examQuestions.length-1,x+1))} className="rounded-xl border border-white/10 px-4 py-3 text-xs">Next <ChevronRight size={15} className="ml-1 inline"/></button><button disabled={saving} onClick={()=>void submitExam()} className="rounded-xl bg-emerald-500 px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving?"Saving...":"Submit exam"}</button></div>
             <div className="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-5">{examQuestions.map((q,i)=><button key={q.id} onClick={()=>setCurrent(i)} className={"grid h-8 w-8 place-items-center rounded-lg text-[11px] "+(current===i?"bg-violet-500 text-white":answers[q.id]!==undefined?"bg-emerald-400/20 text-emerald-200":"bg-white/5 text-slate-500")}>{i+1}</button>)}</div>
-          </>:<><div className="grid gap-3 sm:grid-cols-4">{[{label:"Final score",value:finalScore.toFixed(2),color:"text-cyan-200"},{label:"Correct",value:correct,color:"text-emerald-200"},{label:"Wrong",value:wrong,color:"text-rose-200"},{label:"Skipped",value:skipped,color:"text-slate-300"}].map(x=><div key={x.label} className="rounded-xl border border-white/10 bg-black/10 p-4"><p className="text-xs text-slate-500">{x.label}</p><p className={"mt-2 text-2xl font-black "+x.color}>{x.value}</p></div>)}</div><div className="mt-5 flex flex-wrap gap-3"><button onClick={()=>{setExamQuestions([]);setSubmitted(false);setTab("overview");}} className="rounded-xl bg-violet-500 px-5 py-3 text-sm font-bold">Back to dashboard</button><button onClick={()=>window.print()} className="rounded-xl border border-white/10 px-5 py-3 text-sm"><Download size={15} className="mr-2 inline"/> Print result / Save PDF</button></div><div className="mt-6 space-y-4">{examQuestions.map((q,i)=><article key={q.id} className="rounded-xl border border-white/10 p-4"><p className="text-sm font-semibold">{i+1}. {q.question}</p><p className="mt-2 text-xs text-slate-400">Your answer: {answers[q.id]===undefined?"Not answered":q.options[answers[q.id]]}</p><p className="mt-1 text-xs text-emerald-200">Correct answer: {q.options[q.answer_index]}</p><p className="mt-2 text-xs leading-5 text-slate-500">{q.explanation}</p></article>)}</div></>}
+          </>:<><div className="grid gap-3 sm:grid-cols-4">{[{label:"Final score",value:finalScore.toFixed(2),color:"text-cyan-200"},{label:"Correct",value:correct,color:"text-emerald-200"},{label:"Wrong",value:wrong,color:"text-rose-200"},{label:"Skipped",value:skipped,color:"text-slate-300"}].map(x=><div key={x.label} className="rounded-xl border border-white/10 bg-black/10 p-4"><p className="text-xs text-slate-500">{x.label}</p><p className={"mt-2 text-2xl font-black "+x.color}>{x.value}</p></div>)}</div><div className="mt-5 flex flex-wrap gap-3"><button onClick={()=>{setExamQuestions([]);setSubmitted(false);setTab("overview");}} className="rounded-xl bg-violet-500 px-5 py-3 text-sm font-bold">Back to dashboard</button><button onClick={()=>window.print()} className="rounded-xl border border-white/10 px-5 py-3 text-sm"><Download size={15} className="mr-2 inline"/> Print result / Save PDF</button></div><div className="mt-6 space-y-4">{examQuestions.map((q,i)=><article key={q.id} className="rounded-xl border border-white/10 p-4"><p className="text-sm font-semibold">{i+1}. {q.question}</p><p className="mt-2 text-xs text-slate-400">Your answer: {answers[q.id]===undefined?"Not answered":q.options[answers[q.id]]}</p><p className="mt-1 text-xs text-emerald-200">Correct answer: {resultDetails[q.id]?.options[resultDetails[q.id]?.answer_index]}</p><p className="mt-2 text-xs leading-5 text-slate-500">{resultDetails[q.id]?.explanation}</p></article>)}</div></>}
         </>}
       </section>}
 
