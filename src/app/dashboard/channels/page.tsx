@@ -29,7 +29,7 @@ type VideoRow = {
   video_type: "video" | "short" | "live" | "upcoming" | "past_live";
   view_count: number | null;
 };
-type PlaylistRow = { id: string; title: string; description: string; thumbnail_url: string; item_count: number };
+type PlaylistRow = { id: string; youtube_playlist_id: string; title: string; description: string; thumbnail_url: string; item_count: number };
 
 const tabs = [
   { id: "all", label: "All", icon: Youtube },
@@ -95,7 +95,7 @@ export default function ChannelExplorerPage() {
     const supabase = createClient();
     const [videoResult, playlistResult] = await Promise.all([
       supabase.from("videos").select("id,youtube_video_id,title,description,thumbnail_url,published_at,duration_seconds,video_type,view_count").eq("channel_id", channelId).order("published_at", { ascending: false }),
-      supabase.from("playlists").select("id,title,description,thumbnail_url,item_count").eq("channel_id", channelId).order("title")
+      supabase.from("playlists").select("id,youtube_playlist_id,title,description,thumbnail_url,item_count").eq("channel_id", channelId).order("title")
     ]);
     if (videoResult.error) throw videoResult.error;
     if (playlistResult.error) throw playlistResult.error;
@@ -118,18 +118,34 @@ export default function ChannelExplorerPage() {
     if (!input.trim()) return;
     setAdding(true);
     try {
-      const response = await fetch("/api/youtube/fetch-channel", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ input: input.trim() })
-      });
-      const payload = await response.json() as { error?: string; channel?: { id: string; title: string }; syncedVideos?: number; syncedPlaylists?: number };
-      if (!response.ok || !payload.channel) throw new Error(payload.error ?? "Could not add channel.");
-      toast.success("Added " + payload.channel.title + " · " + (payload.syncedVideos ?? 0) + " videos · " + (payload.syncedPlaylists ?? 0) + " playlists synced");
-      setInput("");
-      await loadChannels();
-      setSelectedId(payload.channel.id);
-      await loadContent(payload.channel.id);
+      const value = input.trim();
+      const isVideoOrPlaylist = /youtu\.be|youtube\.com\/(watch|playlist|shorts)|youtube\.com\/.*[?&](v|list)=|^[A-Za-z0-9_-]{11}$/.test(value);
+      if (isVideoOrPlaylist) {
+        const response = await fetch("/api/youtube/add-item", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: value })
+        });
+        const payload = await response.json() as { error?: string; type?: string; id?: string; title?: string; syncedVideos?: number };
+        if (!response.ok || !payload.id) throw new Error(payload.error ?? "Could not add YouTube source.");
+        toast.success(payload.type === "playlist" ? "Added playlist " + payload.title + " · " + (payload.syncedVideos ?? 0) + " videos synced" : "Added video " + payload.title);
+        setInput("");
+        if (payload.type === "playlist") router.push("/playlist/" + encodeURIComponent(payload.id));
+        else router.push("/watch/" + encodeURIComponent(payload.id));
+      } else {
+        const response = await fetch("/api/youtube/fetch-channel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ input: value })
+        });
+        const payload = await response.json() as { error?: string; channel?: { id: string; title: string }; syncedVideos?: number; syncedPlaylists?: number };
+        if (!response.ok || !payload.channel) throw new Error(payload.error ?? "Could not add channel.");
+        toast.success("Added " + payload.channel.title + " · " + (payload.syncedVideos ?? 0) + " videos · " + (payload.syncedPlaylists ?? 0) + " playlists synced");
+        setInput("");
+        await loadChannels();
+        setSelectedId(payload.channel.id);
+        await loadContent(payload.channel.id);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not add channel.");
     } finally {
@@ -180,8 +196,8 @@ export default function ChannelExplorerPage() {
           <div><p className="text-xs font-semibold uppercase tracking-[.22em] text-violet-300">Your subscriptions</p><h1 className="mt-2 text-3xl font-bold sm:text-4xl">Channel <span className="gradient-text">Explorer</span></h1><p className="mt-2 text-sm text-slate-400">Follow public YouTube channels without the algorithm feed.</p></div>
           <form onSubmit={addChannel} className="glass flex w-full max-w-xl items-center gap-2 rounded-2xl p-2">
             <Youtube className="ml-2 shrink-0 text-red-400" size={20}/>
-            <input value={input} onChange={event => setInput(event.target.value)} placeholder="Paste channel URL or @handle…" className="min-w-0 flex-1 bg-transparent px-1 py-3 text-sm outline-none placeholder:text-slate-600"/>
-            <button disabled={adding || !input.trim()} className="flex shrink-0 items-center gap-2 rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold hover:bg-violet-400 disabled:opacity-50">{adding ? <LoaderCircle size={16} className="animate-spin"/> : <Plus size={16}/>}<span className="hidden sm:inline">Add channel</span></button>
+            <input value={input} onChange={event => setInput(event.target.value)} placeholder="Channel URL, playlist URL, or video URL…" className="min-w-0 flex-1 bg-transparent px-1 py-3 text-sm outline-none placeholder:text-slate-600"/>
+            <button disabled={adding || !input.trim()} className="flex shrink-0 items-center gap-2 rounded-xl bg-violet-500 px-4 py-3 text-sm font-semibold hover:bg-violet-400 disabled:opacity-50">{adding ? <LoaderCircle size={16} className="animate-spin"/> : <Plus size={16}/}><span className="hidden sm:inline">Add source</span></button>
           </form>
         </div>
 
@@ -205,7 +221,7 @@ export default function ChannelExplorerPage() {
 
             {activeTab === "channels" ? <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{channels.map(channel => <button key={channel.id} onClick={() => { setSelectedId(channel.id); setActiveTab("all"); }} className="glass flex items-center gap-3 rounded-2xl p-4 text-left hover:border-violet-300/30">{channel.thumbnail_url ? <img src={channel.thumbnail_url} alt="" className="h-12 w-12 rounded-xl object-cover"/> : <Youtube/>}<span className="min-w-0"><span className="block truncate text-sm font-semibold">{channel.title}</span><span className="mt-1 block text-xs text-slate-500">{formatCount(channel.subscriber_count)} subscribers</span></span></button>)}</div>
             : activeTab === "about" ? <div className="glass rounded-2xl p-6"><h3 className="font-semibold">About this channel</h3><p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-slate-400">{selectedChannel?.description || "No description available."}</p><p className="mt-4 text-xs text-slate-500">Last synced: {selectedChannel?.last_synced_at ? new Date(selectedChannel.last_synced_at).toLocaleString() : "Not yet synced"}</p></div>
-            : activeTab === "playlists" ? playlists.length === 0 ? <div className="glass rounded-2xl p-10 text-center text-sm text-slate-500">No playlists have been synced for this channel yet.</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{playlists.map(playlist => <article key={playlist.id} className="glass overflow-hidden rounded-2xl">{playlist.thumbnail_url && <img src={playlist.thumbnail_url} alt="" className="aspect-video w-full object-cover"/>}<div className="p-4"><h3 className="font-semibold">{playlist.title}</h3><p className="mt-2 line-clamp-2 text-xs text-slate-500">{playlist.description}</p><p className="mt-3 text-xs text-violet-300">{playlist.item_count} videos</p></div></article>)}</div>
+            : activeTab === "playlists" ? playlists.length === 0 ? <div className="glass rounded-2xl p-10 text-center text-sm text-slate-500">No playlists have been synced for this channel yet.</div> : <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{playlists.map(playlist => <a key={playlist.id} href={"/playlist/" + encodeURIComponent(playlist.youtube_playlist_id)} className="glass group block overflow-hidden rounded-2xl transition hover:-translate-y-1 hover:border-violet-300/30 hover:bg-white/[.07]">{playlist.thumbnail_url && <div className="relative"><img src={playlist.thumbnail_url} alt="" className="aspect-video w-full object-cover"/><span className="absolute bottom-2 right-2 rounded-lg bg-black/80 px-3 py-2 text-xs font-semibold"><Play size={13} className="mr-1 inline" fill="currentColor"/> Play playlist</span></div>}<div className="p-4"><h3 className="font-semibold group-hover:text-violet-200">{playlist.title}</h3><p className="mt-2 line-clamp-2 text-xs text-slate-500">{playlist.description}</p><p className="mt-3 text-xs text-violet-300">{playlist.item_count} videos · Open playlist</p></div></a>)}</div>
             : <><div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><h3 className="text-sm font-semibold text-slate-200">{activeTab === "popular" ? "Most viewed" : activeTab === "recent" ? "Recently published" : tabs.find(tab => tab.id === activeTab)?.label} <span className="ml-2 text-xs font-normal text-slate-500">{visibleVideos.length} items</span></h3><div className="relative w-full sm:max-w-xs"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"/><input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter channel videos…" className="w-full rounded-xl border border-white/10 bg-white/[.03] py-2.5 pl-9 pr-3 text-xs outline-none focus:border-violet-400"/></div></div>
             {visibleVideos.length === 0 ? <div className="glass rounded-2xl p-12 text-center"><Video className="mx-auto mb-3 text-slate-600" size={25}/><p className="text-sm text-slate-400">No matching content in this tab yet.</p><p className="mt-1 text-xs text-slate-600">Try refreshing the channel or choosing another tab.</p></div> : <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visibleVideos.map(video => <article key={video.id} className="glass overflow-hidden rounded-2xl"><a href={"/watch/" + encodeURIComponent(video.youtube_video_id)} className="relative block aspect-video bg-black"><img src={video.thumbnail_url} alt="" className="h-full w-full object-cover"/>{video.duration_seconds !== null && <span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-1 text-[11px] font-semibold">{formatDuration(video.duration_seconds)}</span>}<span className="absolute left-2 top-2 rounded bg-black/75 px-2 py-1 text-[10px] uppercase tracking-wider text-white">{video.video_type.replace("_", " ")}</span></a><div className="p-4"><h4 className="line-clamp-2 min-h-10 text-sm font-semibold">{video.title}</h4><div className="mt-3 flex items-center justify-between text-xs text-slate-500"><span>{video.published_at ? new Date(video.published_at).toLocaleDateString() : "Date unavailable"}</span><span>{formatCount(video.view_count)} views</span></div></div></article>)}</div>}</>}
           </>
