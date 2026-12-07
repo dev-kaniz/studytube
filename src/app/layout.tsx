@@ -1,11 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { Noto_Sans_Bengali } from "next/font/google";
 import { Toaster } from "sonner";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { GlobalFocusTimerLoader } from "@/components/global-focus-timer-loader";
-
-const bengaliFont = Noto_Sans_Bengali({ subsets: ["bengali", "latin"], weight: ["400", "500", "600", "700", "800"], display: "swap", variable: "--font-noto-sans-bengali" });
 
 export const metadata: Metadata = {
   title: "StudyTube — Learn without the noise",
@@ -32,7 +29,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={bengaliFont.variable}>
+      <body>
         {children}
         <PWAInstallPrompt />
         <GlobalFocusTimerLoader />
