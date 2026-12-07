@@ -192,7 +192,12 @@ export default function WatchPage() {
           onStateChange: event => {
             const states = window.YT?.PlayerState;
             if (!states) return;
-            setPlaying(event.data === states.PLAYING);\n            if (event.data === states.PLAYING) {\n              let preferred = "hd720";\n              try { preferred = localStorage.getItem("studytube-quality-preference") || "hd720"; } catch { /* Ignore unavailable storage. */ }\n              event.target.setPlaybackQuality?.(preferred);\n            }
+            setPlaying(event.data === states.PLAYING);
+            if (event.data === states.PLAYING) {
+              let preferred = "hd720";
+              try { preferred = localStorage.getItem("studytube-quality-preference") || "hd720"; } catch { /* Ignore unavailable storage. */ }
+              event.target.setPlaybackQuality?.(preferred);
+            }
             if (event.data === states.PLAYING && saveTimerRef.current === null) {
               saveTimerRef.current = setInterval(() => {
                 const activePlayer = playerRef.current;
@@ -391,7 +396,8 @@ export default function WatchPage() {
               <div className="flex flex-wrap items-center gap-2"><label htmlFor="playback-quality" className="sr-only">Video quality</label><select id="playback-quality" value={quality} onChange={event => changeQuality(event.target.value)} disabled={!ready} title="Video quality preference" className="max-w-[112px] rounded-xl border border-white/10 bg-[#151520] px-2.5 py-3 text-xs text-slate-200">{[...new Set([...availableQualities, "highres", "hd2880", "hd2160", "hd1440", "hd1080", "hd720", "large", "medium", "small", "tiny"])].map(value => <option key={value} value={value}>{qualityLabels[value] ?? value}</option>)}</select><Gauge size={16} className="text-slate-500"/><label htmlFor="playback-rate" className="sr-only">Playback speed</label><select id="playback-rate" value={rate} onChange={event => changeRate(Number(event.target.value))} disabled={!ready} className="rounded-xl border border-white/10 bg-[#151520] px-3 py-3 text-xs text-slate-200">{rates.map(value => <option key={value} value={value}>{value}x</option>)}</select><button onClick={fullscreen} disabled={!ready} aria-label="Fullscreen" className="rounded-xl border border-white/10 p-3 text-slate-300 hover:bg-white/5 disabled:opacity-40"><Maximize size={17}/></button></div>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3 text-xs text-slate-500"><span>{saving ? "Saving progress…" : "Progress saves automatically"}</span><span className="inline-flex items-center gap-1">{ready && <Check size={13} className="text-emerald-400"/>}Resume enabled · YouTube may adjust quality</span></div>
-            <div className="mt-3 rounded-xl border border-amber-300/10 bg-amber-300/[.04] px-3 py-2"><p className="text-[11px] leading-5 text-amber-100/80">{qualityNote} YouTube’s embedded player does not provide a guaranteed quality lock.</p></div>\n            <div className="mt-3 rounded-xl border border-white/5 bg-white/[.025] px-3 py-3"><p className="text-xs font-semibold text-slate-300">Touch controls</p><p className="mt-1 text-xs leading-5 text-slate-500">Double-tap left/right: −10s / +10s · Swipe horizontally: seek · Swipe up/down on left: brightness · Swipe up/down on right: volume · Tap: play/pause</p></div>
+            <div className="mt-3 rounded-xl border border-amber-300/10 bg-amber-300/[.04] px-3 py-2"><p className="text-[11px] leading-5 text-amber-100/80">{qualityNote} YouTube’s embedded player does not provide a guaranteed quality lock.</p></div>
+            <div className="mt-3 rounded-xl border border-white/5 bg-white/[.025] px-3 py-3"><p className="text-xs font-semibold text-slate-300">Touch controls</p><p className="mt-1 text-xs leading-5 text-slate-500">Double-tap left/right: −10s / +10s · Swipe horizontally: seek · Swipe up/down on left: brightness · Swipe up/down on right: volume · Tap: play/pause</p></div>
           </div>
         </section>
         {info.description && <section className="glass mt-5 rounded-2xl p-5"><h2 className="text-sm font-semibold">About this lesson</h2><p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-400">{info.description}</p></section>}
