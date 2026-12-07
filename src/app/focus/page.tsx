@@ -36,7 +36,6 @@ export default function FocusStudioPage() {
   const [cardIndex, setCardIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  const [clock, setClock] = useState(new Date());
   const [themeIndex, setThemeIndex] = useState(0);
   const [sound, setSound] = useState(true);
   const [full, setFull] = useState(false);
@@ -45,7 +44,7 @@ export default function FocusStudioPage() {
   const [calcOp, setCalcOp] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
   const completedRef = useRef(false);
-  const clockPanelRef = useRef<HTMLDivElement>(null);
+  const timerPanelRef = useRef<HTMLElement>(null);
   const theme = themes[themeIndex] || themes[0];
 
   useEffect(() => {
@@ -75,11 +74,6 @@ export default function FocusStudioPage() {
       }
     } catch { /* Ignore malformed local data without blocking the app. */ }
     setHydrated(true);
-  }, []);
-
-  useEffect(() => {
-    const id = window.setInterval(() => setClock(new Date()), 250);
-    return () => window.clearInterval(id);
   }, []);
 
   useEffect(() => {
@@ -134,8 +128,6 @@ export default function FocusStudioPage() {
   }, []);
 
   const progress = useMemo(() => duration > 0 ? Math.min(100, Math.max(0, ((duration - remaining) / duration) * 100)) : 0, [duration, remaining]);
-  const clockTime = clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true });
-  const clockDate = clock.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
   function chooseMode(next: Exclude<Mode, "custom">) {
     setRunning(false); setDeadline(null); completedRef.current = false;
@@ -160,9 +152,9 @@ export default function FocusStudioPage() {
   async function toggleFullscreen() {
     try {
       if (!document.fullscreenElement) {
-        const panel = clockPanelRef.current;
+        const panel = timerPanelRef.current;
         if (!panel?.requestFullscreen) {
-          toast.error("এই ব্রাউজারে ঘড়ির fullscreen সমর্থিত নয়।");
+          toast.error("এই ব্রাউজারে Focus Timer fullscreen সমর্থিত নয়।");
           return;
         }
         await panel.requestFullscreen();
@@ -170,7 +162,7 @@ export default function FocusStudioPage() {
         await document.exitFullscreen();
       }
     } catch {
-      toast.error("ঘড়িটি fullscreen করা যায়নি।");
+      toast.error("Focus Timer fullscreen করা যায়নি।");
     }
   }
 
@@ -205,25 +197,10 @@ export default function FocusStudioPage() {
         </div>
       </div>
 
-      <header className="mb-7 grid gap-5 lg:grid-cols-[1fr_auto] lg:items-end">
-        <div><p className="text-xs font-bold uppercase tracking-[.28em]" style={{ color: theme.accent }}>STUDYTUBE • FOCUS LAB</p><h1 className="mt-2 text-3xl font-black tracking-tight sm:text-5xl">Make time <span style={{ color: theme.accent }}>count.</span></h1><p className="mt-2 max-w-xl text-sm text-slate-400">A colorful, distraction-light space for deep work, mindful breaks and active recall.</p></div>
-        <div ref={clockPanelRef} className="flex flex-col justify-center rounded-2xl border border-white/10 bg-white/[.045] px-5 py-4 text-center shadow-2xl backdrop-blur-xl [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[100] [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:items-center [&:fullscreen]:justify-center [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:bg-[#080914] [&:fullscreen]:text-center">
-          <button onClick={toggleFullscreen} className="mb-3 inline-flex items-center justify-center gap-2 self-end rounded-xl border border-white/10 bg-white/[.06] px-3 py-2 text-xs font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/10" aria-label={full ? "Exit clock fullscreen" : "Clock fullscreen"}>
-            {full ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}
-            {full ? "Exit clock fullscreen" : "Clock fullscreen"}
-          </button>
-          <div className="text-center">
-            <p className="text-[10px] font-bold uppercase tracking-[.2em] text-slate-500">Your local time</p>
-            <p className="mt-1 font-mono text-3xl font-black tracking-wider tabular-nums sm:text-4xl" style={{ color: theme.accent }}>{clockTime}</p>
-            <p className="mt-1 text-xs text-slate-500">{clockDate}</p>
-          </div>
-        </div>
-      </header>
-
-      <section className="grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
-        <div className="relative overflow-hidden rounded-[2rem] border border-white/10 bg-white/[.055] p-5 shadow-2xl backdrop-blur-2xl sm:p-8">
-          <div className="absolute right-0 top-0 h-56 w-56 rounded-full blur-[90px] opacity-20" style={{ background: theme.ring }} />
-          <div className="relative flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}>THE FLOW TIMER</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">One thing at a time.</h2></div><div className="rounded-full border border-white/10 bg-black/20 px-3 py-1.5 text-xs text-slate-300"><Sparkles size={13} className="mr-1 inline"/> {cycles} focus sessions completed</div></div>
+      <section ref={timerPanelRef} className="grid gap-5 xl:grid-cols-[1.15fr_.85fr] [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[100] [&:fullscreen]:block [&:fullscreen]:overflow-y-auto [&:fullscreen]:bg-[#070814] [&:fullscreen]:p-4 sm:[&:fullscreen]:p-8">
+        <div className="relative mx-auto w-full overflow-hidden rounded-[2rem] border border-white/10 bg-white/[.055] p-5 shadow-2xl backdrop-blur-2xl sm:p-8 [&:fullscreen]:max-w-5xl">
+          <div className="absolute right-0 top-0 h-56 w-56 rounded-full blur-[90px] opacity-25 animate-pulse" style={{ background: theme.ring }} /><div className="pointer-events-none absolute -left-24 bottom-0 h-64 w-64 rounded-full blur-[100px] opacity-15 animate-pulse" style={{ background: theme.accent, animationDuration: "5s" }}/><div className="pointer-events-none absolute inset-0 opacity-[.035]" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)", backgroundSize: "22px 22px" }}/>
+          <div className="relative flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}>STUDYTUBE • DEEP WORK MODE</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">One thing at a time.</h2><p className="mt-1 text-xs text-slate-500">Protect your attention. Make every minute count.</p></div><div className="flex flex-wrap items-center gap-2"><div className="rounded-full border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-300"><Sparkles size={13} className="mr-1 inline"/> {cycles} sessions</div><button onClick={toggleFullscreen} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.06] px-3 py-2.5 text-xs font-bold text-slate-200 transition hover:border-white/25 hover:bg-white/10" aria-label={full ? "Exit Focus Timer fullscreen" : "Focus Timer fullscreen"}>{full ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}<span>{full ? "Exit fullscreen" : "Fullscreen"}</span></button></div></div>
           <div className="relative mt-6 flex flex-wrap gap-2">
             {(["focus","short","long"] as const).map(m => <button key={m} onClick={() => chooseMode(m)} className="rounded-xl px-4 py-2.5 text-sm font-semibold transition-all" style={mode === m ? { background: theme.ring, color: "#fff", boxShadow: "0 8px 28px " + theme.glow } : { background: "rgba(255,255,255,.055)", color: "#a1a1aa" }}>{modeNames[m]}</button>)}
             <button onClick={() => setCustomMinutes(Math.round(duration / 60))} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 hover:bg-white/10">Custom</button>
