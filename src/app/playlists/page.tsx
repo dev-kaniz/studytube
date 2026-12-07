@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, LoaderCircle, ListVideo, Play, Trash2, Clock3, Timer, Search, RefreshCw } from "lucide-react";
+import { ArrowLeft, LoaderCircle, ListVideo, Play, Trash2, Clock3, Timer, Search, RefreshCw, Youtube, Plus, Link2, Sparkles, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 
@@ -24,6 +24,8 @@ export default function MyPlaylistsPage(){
   const [deleting,setDeleting]=useState("");
   const [search,setSearch]=useState("");
   const [sort,setSort]=useState<"recent"|"progress"|"remaining">("recent");
+  const [playlistUrl,setPlaylistUrl]=useState("");
+  const [adding,setAdding]=useState(false);
 
   const load=useCallback(async()=>{
     setLoading(true);
@@ -73,6 +75,23 @@ export default function MyPlaylistsPage(){
 
   useEffect(()=>{void load();},[load]);
 
+  async function savePlaylist(event:React.FormEvent<HTMLFormElement>){
+    event.preventDefault();
+    const input=playlistUrl.trim();
+    if(!input){toast.error("একটি YouTube playlist link দিন");return;}
+    if(!/(youtube\\.com|youtu\\.be)/i.test(input)){toast.error("সঠিক YouTube playlist URL দিন");return;}
+    setAdding(true);
+    try{
+      const response=await fetch("/api/youtube/add-item",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({input})});
+      const payload=await response.json() as {error?:string;type?:string;id?:string;title?:string;syncedVideos?:number};
+      if(!response.ok||payload.type!=="playlist"||!payload.id)throw new Error(payload.error??"এই লিংকটি একটি বৈধ YouTube playlist নয়।");
+      setPlaylistUrl("");
+      toast.success("প্লেলিস্ট সেভ হয়েছে: "+(payload.title??"YouTube playlist")+" · "+(payload.syncedVideos??0)+"টি ভিডিও sync হয়েছে");
+      await load();
+    }catch(error){toast.error(error instanceof Error?error.message:"প্লেলিস্ট সেভ করা যায়নি");}
+    finally{setAdding(false);}
+  }
+
   async function deletePlaylist(item:SavedPlaylist){
     const confirmed=window.confirm('“'+item.title+'” প্লেলিস্টটি আপনার লাইব্রেরি থেকে মুছে ফেলবেন? এই কাজটি ফিরিয়ে আনা যাবে না। আলাদা ভিডিও ও তাদের Watch History সংরক্ষিত থাকবে।');
     if(!confirmed)return;
@@ -109,9 +128,21 @@ export default function MyPlaylistsPage(){
     <div className="mx-auto max-w-6xl">
       <Link href="/dashboard/channels" className="mb-6 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16}/> Channel Explorer</Link>
       <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-violet-300">YOUR COLLECTION</p><h1 className="mt-2 text-3xl font-black sm:text-4xl">My playlists</h1><p className="mt-2 text-sm text-slate-400">প্লেলিস্ট, শেখার অগ্রগতি ও বাকি সময় এক জায়গায়।</p></div><button onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/5 disabled:opacity-50"><RefreshCw size={14} className={loading?"animate-spin":""}/> Refresh</button></div>
+      <section className="relative mt-6 overflow-hidden rounded-3xl border border-violet-300/20 bg-gradient-to-br from-violet-500/15 via-[#111426] to-cyan-500/10 p-5 sm:p-7">
+        <div className="pointer-events-none absolute -right-12 -top-20 h-64 w-64 rounded-full bg-violet-400/15 blur-3xl"/>
+        <div className="relative grid gap-6 lg:grid-cols-[1fr_1.1fr] lg:items-center">
+          <div><span className="inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-300/10 px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-violet-200"><Sparkles size={13}/> Save to your library</span><h2 className="mt-4 text-2xl font-black sm:text-3xl">Build your own <span className="gradient-text">study collection</span></h2><p className="mt-2 max-w-lg text-sm leading-6 text-slate-400">YouTube playlist-এর লিংক পেস্ট করুন। StudyTube playlist-এর তথ্য ও ভিডিও আপনার অ্যাকাউন্টে sync করে রাখবে, যাতে পরে সহজে পড়া চালিয়ে যেতে পারেন।</p><div className="mt-4 flex flex-wrap gap-3 text-xs text-slate-400"><span className="inline-flex items-center gap-1.5"><CheckCircle2 size={14} className="text-emerald-300"/> ব্যক্তিগত collection</span><span className="inline-flex items-center gap-1.5"><Clock3 size={14} className="text-cyan-300"/> Study progress tracking</span></div></div>
+          <form onSubmit={savePlaylist} className="rounded-2xl border border-white/10 bg-[#090d1b]/75 p-4 shadow-2xl shadow-black/20 backdrop-blur-xl sm:p-5">
+            <label htmlFor="playlist-url" className="mb-2 block text-sm font-semibold text-slate-200">YouTube Playlist URL</label>
+            <div className="relative"><Link2 size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500"/><input id="playlist-url" type="url" inputMode="url" autoComplete="url" value={playlistUrl} onChange={event=>setPlaylistUrl(event.target.value)} placeholder="https://www.youtube.com/playlist?list=..." className="w-full rounded-xl border border-white/10 bg-white/[.05] py-3.5 pl-10 pr-3 text-sm text-white outline-none transition placeholder:text-slate-600 focus:border-violet-300/50 focus:bg-white/[.08]" required/></div>
+            <button type="submit" disabled={adding||!playlistUrl.trim()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-500 px-4 py-3.5 text-sm font-bold text-white shadow-lg shadow-violet-950/40 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50">{adding?<><LoaderCircle size={17} className="animate-spin"/> Playlist sync হচ্ছে…</>:<><Plus size={17}/> Save Playlist</>}</button>
+            <p className="mt-3 text-[11px] leading-5 text-slate-500"><Youtube size={12} className="mr-1 inline text-red-400"/> Public YouTube playlist URL ব্যবহার করুন। সর্বোচ্চ প্রথম ৫০টি ভিডিও প্রাথমিকভাবে sync হয়।</p>
+          </form>
+        </div>
+      </section>
       {!loading&&items.length>0&&<div className="mt-6 grid gap-3 sm:grid-cols-3"><div className="glass rounded-2xl p-4"><ListVideo className="mb-2 text-violet-300" size={19}/><p className="text-2xl font-black">{items.length}</p><p className="text-xs text-slate-500">Saved playlists</p></div><div className="glass rounded-2xl p-4"><Clock3 className="mb-2 text-emerald-300" size={19}/><p className="text-2xl font-black">{formatWatchTime(totalWatched)}</p><p className="text-xs text-slate-500">Total watched</p></div><div className="glass rounded-2xl p-4"><Timer className="mb-2 text-cyan-300" size={19}/><p className="text-2xl font-black">{formatWatchTime(totalRemaining)}</p><p className="text-xs text-slate-500">Estimated time remaining</p></div></div>}
       {!loading&&items.length>0&&<div className="mt-6 flex flex-col gap-3 sm:flex-row"><div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={16}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="প্লেলিস্ট খুঁজুন..." className="w-full rounded-xl border border-white/10 bg-white/[.04] py-3 pl-10 pr-4 text-sm text-white outline-none focus:border-violet-300/40"/></div><select value={sort} onChange={e=>setSort(e.target.value as typeof sort)} className="rounded-xl border border-white/10 bg-[#101525] px-4 py-3 text-sm text-white"><option value="recent">Recently added</option><option value="progress">Most progress</option><option value="remaining">Most time left</option></select></div>}
-      {loading?<div className="grid place-items-center py-24"><LoaderCircle className="animate-spin text-violet-300"/></div>:items.length===0?<div className="glass mt-7 rounded-3xl p-12 text-center"><ListVideo className="mx-auto mb-3 text-violet-300" size={28}/><h2 className="font-semibold">No saved playlists yet</h2><p className="mt-2 text-sm text-slate-500">Paste a YouTube playlist URL in Channel Explorer to add it here.</p><Link href="/dashboard/channels" className="mt-5 inline-flex rounded-xl bg-violet-500 px-5 py-3 text-sm font-semibold">Add a playlist</Link></div>:visible.length===0?<div className="glass mt-7 rounded-2xl p-10 text-center text-sm text-slate-400">কোনো মিল পাওয়া যায়নি। অন্য নামে খুঁজুন।</div>:<div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visible.map(item=>{
+      {loading?<div className="grid place-items-center py-24"><LoaderCircle className="animate-spin text-violet-300"/></div>:items.length===0?<div className="glass mt-7 rounded-3xl p-12 text-center"><ListVideo className="mx-auto mb-3 text-violet-300" size={28}/><h2 className="font-semibold">No saved playlists yet</h2><p className="mt-2 text-sm text-slate-500">উপরের ফর্মে YouTube playlist URL পেস্ট করে Save Playlist চাপুন।</p><Link href="/dashboard/channels" className="mt-5 inline-flex rounded-xl border border-white/10 px-5 py-3 text-sm font-semibold">Open Channel Explorer</Link></div>:visible.length===0?<div className="glass mt-7 rounded-2xl p-10 text-center text-sm text-slate-400">কোনো মিল পাওয়া যায়নি। অন্য নামে খুঁজুন।</div>:<div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{visible.map(item=>{
         const progress=stats[item.id]??emptyStats;
         const percent=progress.total?Math.min(100,Math.round(progress.watched/progress.total*100)):0;
         return <article key={item.id} className="glass overflow-hidden rounded-2xl transition hover:-translate-y-1 hover:border-violet-300/30">
