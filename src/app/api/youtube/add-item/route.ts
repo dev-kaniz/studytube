@@ -64,9 +64,10 @@ export async function POST(request: NextRequest) {
         .select("youtube_video_id,is_saved,channel_id").eq("user_id", user.id).in("youtube_video_id", ids);
       if (existingError) throw existingError;
       const savedFlags = new Map((existingRows ?? []).map(row => [row.youtube_video_id, row]));
-      const rows = videos.map(video => ({
+      const rows = videos.map((video, playlistPosition) => ({
         user_id: user.id,
         playlist_id: savedPlaylist.id,
+        playlist_position: playlistPosition,
         channel_id: savedFlags.get(video.id)?.channel_id ?? null,
         youtube_video_id: video.id,
         title: video.snippet.title,
@@ -103,8 +104,8 @@ export async function GET(request: NextRequest) {
     if (playlistError) throw playlistError;
     if (!playlist) return NextResponse.json({ error: "Playlist is not in your workspace. Add its YouTube URL first." }, { status: 404 });
     let { data: videos, error: videosError } = await supabase.from("videos")
-      .select("id,youtube_video_id,title,description,thumbnail_url,published_at,duration_seconds,video_type,view_count")
-      .eq("user_id", user.id).eq("playlist_id", playlist.id).order("published_at", { ascending: false });
+      .select("id,youtube_video_id,title,description,thumbnail_url,published_at,duration_seconds,video_type,view_count,playlist_position")
+      .eq("user_id", user.id).eq("playlist_id", playlist.id).order("playlist_position", { ascending: true, nullsFirst: false }).order("published_at", { ascending: false });
     if (videosError) throw videosError;
     if (!videos?.length) {
       const remoteVideos = await getPlaylistVideos(playlistId, 50);
@@ -114,9 +115,10 @@ export async function GET(request: NextRequest) {
           .select("youtube_video_id,is_saved,channel_id").eq("user_id", user.id).in("youtube_video_id", ids);
         if (existingError) throw existingError;
         const existingMap = new Map((existingRows ?? []).map(row => [row.youtube_video_id, row]));
-        const rows = remoteVideos.map(video => ({
+        const rows = remoteVideos.map((video, playlistPosition) => ({
           user_id: user.id,
           playlist_id: playlist.id,
+          playlist_position: playlistPosition,
           channel_id: existingMap.get(video.id)?.channel_id ?? null,
           youtube_video_id: video.id,
           title: video.snippet.title,
