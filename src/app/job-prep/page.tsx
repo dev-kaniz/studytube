@@ -78,6 +78,8 @@ export default function JobPrepPage() {
   const [resultDetails,setResultDetails] = useState<Record<string,ResultDetail>>({});
   const [saving,setSaving] = useState(false);
   const [quickBusy,setQuickBusy] = useState("");
+  const [searchResults,setSearchResults] = useState<Question[]>([]);
+  const [searchLoading,setSearchLoading] = useState(false);
   const [adminTitle,setAdminTitle] = useState("");
   const [adminUrl,setAdminUrl] = useState("");
   const [adminCategory,setAdminCategory] = useState("BCS");
@@ -131,6 +133,28 @@ export default function JobPrepPage() {
   },[]);
 
   useEffect(()=>{void loadData();},[loadData]);
+  useEffect(()=>{
+    const term=search.trim();
+    if(!term){setSearchResults([]);setSearchLoading(false);return;}
+    let active=true;
+    const timer=window.setTimeout(async()=>{
+      setSearchLoading(true);
+      try{
+        const safe=term.replace(/[,%()]/g," ").trim();
+        if(!safe){if(active)setSearchResults([]);return;}
+        const {data,error}=await db().from("job_questions")
+          .select("id,subject,topic,difficulty,question,options,source_label,exam_year")
+          .eq("is_published",true)
+          .or("question.ilike.%"+safe+"%,subject.ilike.%"+safe+"%,topic.ilike.%"+safe+"%")
+          .order("created_at",{ascending:false}).limit(10);
+        if(error)throw error;
+        if(active)setSearchResults((data??[]) as Question[]);
+      }catch(error){
+        if(active){setSearchResults([]);toast.error(error instanceof Error?error.message:"Search চালানো যায়নি");}
+      }finally{if(active)setSearchLoading(false);}
+    },260);
+    return ()=>{active=false;window.clearTimeout(timer);};
+  },[search]);
   useEffect(()=>{
     if(tab!=="practice"||!quickScrollPending.current)return;
     const frame=window.requestAnimationFrame(()=>{
@@ -358,20 +382,30 @@ export default function JobPrepPage() {
     const start=new Date(eventStarts),end=new Date(eventEnds);
     if(!eventTitle.trim()||Number.isNaN(start.getTime())||Number.isNaN(end.getTime())||end<=start){toast.error("পরীক্ষার নাম ও সঠিক সময় দিন");setExamWizardStep(1);return;}
     setExamPublishing(true);
-    let insertedIds:string[]=[];
     try{
-      const rows=examDraftQuestions.map(q=>({subject:q.subject,topic:q.topic.trim()||q.subject,question:q.question.trim(),options:q.options.map(o=>o.trim()),answer_index:q.answer_index,explanation:q.explanation.trim(),difficulty:q.difficulty,source_label:"Scheduled Exam: "+eventTitle.trim(),is_published:true}));
-      const {data:createdQuestions,error:questionError}=await db().from("job_questions").insert(rows).select("id");
-      if(questionError)throw questionError;
-      insertedIds=(createdQuestions??[]).map((q:any)=>q.id);
-      if(insertedIds.length!==eventQuestionCount)throw new Error("সব প্রশ্ন ডেটাবেসে সংরক্ষণ হয়নি");
-      const {error:examError}=await db().from("job_exams").insert({title:eventTitle.trim(),description:eventDescription.trim(),exam_category:eventCategory,status:"upcoming",starts_at:start.toISOString(),ends_at:end.toISOString(),duration_minutes:eventDuration,negative_mark:eventNegative,question_ids:insertedIds,created_by:userId});
-      if(examError){await db().from("job_questions").delete().in("id",insertedIds);insertedIds=[];throw examError;}
-      toast.success(eventQuestionCount+"টি প্রশ্নসহ পরীক্ষা তৈরি ও প্রকাশিত হয়েছে");
-      setEventTitle("");setEventDescription("");setEventStarts("");setEventEnds("");setExamDraftQuestions([]);setExamWizardStep(1);
+      const rows=examDraftQuestions.map(q=>({
+        subject:q.subject,topic:q.topic.trim()||q.subject,question:q.question.trim(),
+        options:q.options.map(o=>o.trim()),answer_index:q.answer_index,
+        explanation:q.explanation.trim(),difficulty:q.difficulty
+      }));
+      const {data:examId,error}=await db().rpc("create_job_exam_with_questions",{
+        p_exam:{
+          title:eventTitle.trim(),description:eventDescription.trim(),exam_category:eventCategory,
+          starts_at:start.toISOString(),ends_at:end.toISOString(),
+          duration_minutes:eventDuration,negative_mark:eventNegative
+        },
+        p_questions:rows
+      });
+      if(error)throw error;
+      if(!examId)throw new Error("ডেটাবেস কোনো Exam ID ফেরত দেয়নি। আবার চেষ্টা করুন।");
+      toast.success(eventQuestionCount+"টি প্রশ্নসহ পরীক্ষা সফলভাবে তৈরি হয়েছে");
+      setEventTitle("");setEventDescription("");setEventStarts("");setEventEnds("");
+      setExamDraftQuestions([]);setExamWizardStep(1);
       setTab("events");await loadData();
-    }catch(e){toast.error(e instanceof Error?e.message:"পরীক্ষা তৈরি করা যায়নি");}
-    finally{setExamPublishing(false);}
+    }catch(e){
+      const message=e instanceof Error?e.message:"অজানা ডেটাবেস সমস্যা";
+      toast.error("পরীক্ষা তৈরি হয়নি: "+message,{duration:9000});
+    }finally{setExamPublishing(false);}
   }
 
   const activeQuestion=examQuestions[current];
@@ -418,6 +452,17 @@ export default function JobPrepPage() {
       </div>}
 
       {(tab==="practice"||tab==="exam")&&<section ref={practiceSectionRef} className="scroll-mt-24 rounded-2xl border border-white/10 bg-white/[.03] p-4 sm:p-6">
+        <div className="relative z-20 mb-6 rounded-2xl border border-cyan-300/25 bg-gradient-to-br from-[#142036] to-[#101827] p-4 shadow-[0_16px_50px_rgba(0,0,0,.28)] sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><p className="flex items-center gap-2 text-xs font-bold uppercase tracking-[.16em] text-cyan-200"><Sparkles size={14}/> Smart Question Search</p><p className="mt-1 text-xs text-slate-400">প্রশ্ন, বিষয় অথবা টপিক লিখুন—টাইপ করার সঙ্গে সঙ্গে ফলাফল আসবে।</p></div><span className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-200">LIVE SEARCH</span></div>
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-cyan-200" size={19}/>
+            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="যেমন: বাংলা ব্যাকরণ, মুক্তিযুদ্ধ, গণিত..." aria-label="Search questions, subjects and topics" autoComplete="off" className="h-14 w-full rounded-xl border border-cyan-200/20 bg-[#080f1d] pl-12 pr-12 text-sm text-white shadow-inner outline-none placeholder:text-slate-500 focus:border-cyan-300/60 focus:ring-2 focus:ring-cyan-300/15"/>
+            {searchLoading?<LoaderCircle className="absolute right-4 top-1/2 -translate-y-1/2 animate-spin text-cyan-200" size={18}/>:search?<button type="button" onClick={()=>{setSearch("");setSearchResults([]);}} aria-label="Clear search" className="absolute right-3 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white"><XCircle size={17}/></button>:null}
+          </div>
+          {search.trim()&&<div className="mt-3 overflow-hidden rounded-xl border border-white/10 bg-[#080f1d] shadow-2xl">
+            {searchLoading?<div className="flex items-center gap-2 p-4 text-xs text-slate-400"><LoaderCircle size={15} className="animate-spin"/> প্রশ্ন খোঁজা হচ্ছে...</div>:searchResults.length===0?<p className="p-4 text-xs text-slate-400">কোনো প্রশ্ন পাওয়া যায়নি। অন্য শব্দ দিয়ে খুঁজুন।</p>:<div><div className="flex items-center justify-between border-b border-white/10 px-4 py-2"><span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Search results</span><span className="text-[10px] text-cyan-200">{searchResults.length}টি পাওয়া গেছে</span></div>{searchResults.map((item,i)=><button type="button" key={item.id} onClick={()=>{setExamQuestions([item]);setAnswers({});setCurrent(0);setMode("practice");setRemaining(0);setStartedAt(Date.now());setSubmitted(false);setResultSummary(null);setResultDetails({});setSubject(item.subject);setEventTitleOverride("");setSearch("");setSearchResults([]);setTab("practice");}} className="flex w-full items-start gap-3 border-b border-white/5 px-4 py-3 text-left last:border-0 hover:bg-cyan-300/[.07] focus:bg-cyan-300/[.07] focus:outline-none"><span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-cyan-300/10 text-[11px] font-bold text-cyan-200">{i+1}</span><span className="min-w-0 flex-1"><span className="block text-xs font-semibold leading-5 text-slate-100">{item.question}</span><span className="mt-1 block text-[10px] text-slate-500">{item.subject} · {item.topic||"সাধারণ"}</span></span><ChevronRight size={15} className="mt-1 shrink-0 text-slate-500"/></button>)}</div>}
+          </div>}
+        </div>
         {!examQuestions.length?<div className="py-12 text-center"><ListChecks className="mx-auto mb-3 text-violet-300" size={30}/><h2 className="font-bold">কোনো পরীক্ষা চালু নেই</h2><button onClick={()=>setTab("overview")} className="mt-4 rounded-xl bg-violet-500 px-5 py-3 text-sm">Start an exam</button></div>:<>
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-violet-300">{mode.toUpperCase()} MODE</p><h2 className="mt-1 font-bold">{subject==="All"?"BCS Master Test":subject}</h2></div><div className="flex items-center gap-3"><span className="text-xs text-slate-400">{current+1} / {examQuestions.length}</span>{mode!=="practice"&&<span className={"flex items-center gap-2 rounded-xl px-3 py-2 font-mono text-sm "+(remaining<60?"bg-rose-500/15 text-rose-200":"bg-cyan-400/10 text-cyan-100")}><Timer size={15}/>{formatTime(remaining)}</span>}</div></div>
           <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400" style={{width:((current+1)/examQuestions.length*100)+"%"}}/></div>
