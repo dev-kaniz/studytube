@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
       const { data: dailySessions, error: dailySessionsError } = await supabase.from("study_sessions")
         .select("watched_seconds").eq("user_id", user.id).eq("session_date", sessionDate);
       if (dailySessionsError) throw dailySessionsError;
-      const completedMinutes = Math.floor((dailySessions ?? []).reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
+      const completedMinutes = Math.round((dailySessions ?? []).reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
       const { data: goal, error: goalLookupError } = await supabase.from("study_goals")
         .select("target_minutes").eq("user_id", user.id).eq("goal_date", sessionDate).maybeSingle();
       if (goalLookupError) throw goalLookupError;
