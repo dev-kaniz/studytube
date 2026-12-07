@@ -27,11 +27,18 @@ function clock(seconds: number | null): string {
   const n = Math.max(0, Math.floor(seconds));
   return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
 }
+const STUDY_TIME_ZONE = "Asia/Dhaka";
+
 function dayKey(date = new Date()): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const day = String(date.getDate()).padStart(2, "0");
-  return year + "-" + month + "-" + day;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: STUDY_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit"
+  }).format(date);
+}
+
+function shiftDayKey(key: string, offset: number): string {
+  const date = new Date(key + "T12:00:00.000Z");
+  date.setUTCDate(date.getUTCDate() + offset);
+  return date.toISOString().slice(0, 10);
 }
 
 export default function StudyToolsPage() {
@@ -58,17 +65,17 @@ export default function StudyToolsPage() {
     const supabase = createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
     if (authError || !user) { router.replace("/login"); return; }
-    const weekStart = new Date();
-    weekStart.setDate(weekStart.getDate() - 6);
-    const [v, n, b, h, g, ss] = await Promise.all([
+    const weekStart = shiftDayKey(dayKey(), -6);
+    const [v, n, b, h, g, ss, profile] = await Promise.all([
       supabase.from("videos").select("id,youtube_video_id,title,thumbnail_url,duration_seconds").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("notes").select("id,video_id,content,timestamp_seconds,is_pinned,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("bookmarks").select("id,video_id,timestamp_seconds,label,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(200),
       supabase.from("watch_history").select("id,video_id,position_seconds,duration_seconds,watched_seconds,completed,last_watched_at").eq("user_id", user.id).order("last_watched_at", { ascending: false }).limit(1000),
       supabase.from("study_goals").select("id,goal_date,target_minutes,completed_minutes").eq("user_id", user.id).order("goal_date", { ascending: false }).limit(30),
-      supabase.from("study_sessions").select("session_date,watched_seconds").eq("user_id", user.id).gte("session_date", dayKey(weekStart)).order("session_date", { ascending: false }).limit(1000)
+      supabase.from("study_sessions").select("session_date,watched_seconds").eq("user_id", user.id).gte("session_date", weekStart).order("session_date", { ascending: false }).limit(1000),
+      supabase.from("profiles").select("daily_goal_minutes,timezone").eq("id", user.id).maybeSingle()
     ]);
-    for (const result of [v, n, b, h, g, ss]) if (result.error) throw result.error;
+    for (const result of [v, n, b, h, g, ss, profile]) if (result.error) throw result.error;
     setVideos(v.data ?? []);
     setNotes(n.data ?? []);
     setBookmarks(b.data ?? []);
@@ -76,7 +83,7 @@ export default function StudyToolsPage() {
     setGoals(g.data ?? []);
     setStudySessions(ss.data ?? []);
     const todayGoal = (g.data ?? []).find(item => item.goal_date === dayKey());
-    if (todayGoal) setGoalMinutes(String(todayGoal.target_minutes));
+    setGoalMinutes(String(todayGoal?.target_minutes ?? profile.data?.daily_goal_minutes ?? 60));
     setSelectedVideo(current => current || v.data?.[0]?.id || "");
   }, [router]);
 
@@ -88,6 +95,9 @@ export default function StudyToolsPage() {
   const totalWatchedMinutes = Math.round(history.reduce((sum, item) => sum + item.watched_seconds, 0) / 60);
   const completedCount = history.filter(item => item.completed).length;
   const todayGoal = goals.find(goal => goal.goal_date === dayKey());
+  const todayWatchedSeconds = useMemo(() => studySessions.filter(item => item.session_date === dayKey()).reduce((sum, item) => sum + item.watched_seconds, 0), [studySessions]);
+  const todayTargetMinutes = todayGoal?.target_minutes ?? Math.max(1, Number(goalMinutes) || 60);
+  const todayCompletedMinutes = Math.floor(todayWatchedSeconds / 60);
   const weeklyMinutes = useMemo(() => studySessions.reduce((sum, item) => sum + item.watched_seconds, 0) / 60, [studySessions]);
 
   async function addNote(event: FormEvent<HTMLFormElement>) {
@@ -158,7 +168,7 @@ export default function StudyToolsPage() {
     if (error) toast.error(error.message); else { await load(); toast.success("Deleted."); }
   }
 
-  const todayProgress = Math.min(100, todayGoal ? (todayGoal.completed_minutes / todayGoal.target_minutes) * 100 : 0);
+  const todayProgress = Math.min(100, (todayWatchedSeconds / (todayTargetMinutes * 60)) * 100);
   const filteredNotes = notes.filter(note => (note.content + " " + (videoMap.get(note.video_id)?.title ?? "")).toLowerCase().includes(search.toLowerCase()));
   const filteredBookmarks = bookmarks.filter(item => (item.label + " " + (videoMap.get(item.video_id)?.title ?? "")).toLowerCase().includes(search.toLowerCase()));
   const filteredHistory = history.filter(item => {
@@ -167,10 +177,10 @@ export default function StudyToolsPage() {
     return matchesSearch && (historyFilter === "all" || (historyFilter === "completed" ? item.completed : !item.completed));
   });
   const weekly = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date(); date.setDate(date.getDate() - (6 - index));
-    const key = dayKey(date);
+    const key = shiftDayKey(dayKey(), index - 6);
+    const date = new Date(key + "T12:00:00.000Z");
     const seconds = studySessions.filter(item => item.session_date === key).reduce((sum, item) => sum + item.watched_seconds, 0);
-    return { key, label: date.toLocaleDateString(undefined, { weekday: "short" }), minutes: Math.round(seconds / 60) };
+    return { key, label: date.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }), minutes: Math.round(seconds / 60) };
   });
   const maxWeekly = Math.max(30, ...weekly.map(item => item.minutes));
 
@@ -213,7 +223,7 @@ export default function StudyToolsPage() {
           <div className="flex h-32 items-end justify-between gap-2 sm:gap-4">{weekly.map(day=><div key={day.key} className="flex h-full flex-1 flex-col items-center justify-end gap-2"><div className="flex h-full w-full items-end justify-center"><div title={day.minutes+" minutes"} className="w-full max-w-10 rounded-t-xl bg-gradient-to-t from-violet-600 via-fuchsia-400 to-cyan-300 shadow-[0_0_22px_rgba(139,92,246,.22)] transition-all duration-700 hover:brightness-125" style={{height:Math.max(day.minutes?8:3,(day.minutes/maxWeekly)*100)+"%"}}/></div><span className="text-[10px] text-slate-500">{day.label}</span></div>)}</div>
           <p className="mt-3 text-[11px] text-slate-500">Daily tracked study minutes · আপনার শেষ ৭ দিনের কার্যক্রম</p>
         </section>
-        <section className={panel+" relative overflow-hidden p-5 sm:p-6"}><div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-violet-500/10 blur-3xl"/><div className="relative flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-violet-300">Daily mission</p><h2 className="mt-1 text-lg font-bold">Today's goal</h2></div><Trophy className="text-amber-300" size={22}/></div><div className="relative mt-5 flex items-end justify-between"><div><p className="text-4xl font-black">{Math.round(todayProgress)}<span className="text-xl text-violet-300">%</span></p><p className="mt-1 text-xs text-slate-400">{todayGoal?.completed_minutes??0} / {todayGoal?.target_minutes??Number(goalMinutes)} minutes</p></div><button onClick={()=>setTab("goals")} className="rounded-xl border border-violet-300/20 bg-violet-400/10 px-3 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-400/20">Manage goal <ArrowUpRight className="ml-1 inline" size={13}/></button></div><div className="relative mt-5 h-3 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-400 to-cyan-300 shadow-[0_0_16px_rgba(192,132,252,.45)] transition-all duration-700" style={{width:todayProgress+"%"}}/></div><p className="relative mt-3 text-[11px] text-slate-500">{todayProgress>=100?"Goal completed — excellent work!":"একটু একটু করে এগিয়ে যান, ধারাবাহিকতাই সাফল্য।"}</p></section>
+        <section className={panel+" relative overflow-hidden p-5 sm:p-6"}><div className="absolute -right-12 -top-12 h-40 w-40 rounded-full bg-violet-500/10 blur-3xl"/><div className="relative flex items-center justify-between"><div><p className="text-xs font-bold uppercase tracking-[.16em] text-violet-300">Daily mission</p><h2 className="mt-1 text-lg font-bold">Today's goal</h2></div><Trophy className="text-amber-300" size={22}/></div><div className="relative mt-5 flex items-end justify-between"><div><p className="text-4xl font-black">{Math.round(todayProgress)}<span className="text-xl text-violet-300">%</span></p><p className="mt-1 text-xs text-slate-400">{todayCompletedMinutes} / {todayTargetMinutes} minutes</p></div><button onClick={()=>setTab("goals")} className="rounded-xl border border-violet-300/20 bg-violet-400/10 px-3 py-2 text-xs font-semibold text-violet-200 hover:bg-violet-400/20">Manage goal <ArrowUpRight className="ml-1 inline" size={13}/></button></div><div className="relative mt-5 h-3 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-400 to-cyan-300 shadow-[0_0_16px_rgba(192,132,252,.45)] transition-all duration-700" style={{width:todayProgress+"%"}}/></div><p className="relative mt-3 text-[11px] text-slate-500">{todayProgress>=100?"Goal completed — excellent work!":"একটু একটু করে এগিয়ে যান, ধারাবাহিকতাই সাফল্য।"}</p></section>
       </div>
 
       <div className="mb-5 flex gap-2 overflow-x-auto rounded-2xl border border-white/[.07] bg-white/[.025] p-2">{tabs.map(item=>{const Icon=item.icon;return <button key={item.id} onClick={()=>{setTab(item.id);setSearch("");}} className={"inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-3 text-xs font-bold transition "+(tab===item.id?"bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-lg shadow-violet-950/30":"text-slate-400 hover:bg-white/[.06] hover:text-white")}><Icon size={15}/>{item.label}{item.id==="notes"&&notes.length>0?<span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[9px]">{notes.length}</span>:null}{item.id==="bookmarks"&&bookmarks.length>0?<span className="rounded-full bg-white/15 px-1.5 py-0.5 text-[9px]">{bookmarks.length}</span>:null}</button>;})}</div>
@@ -233,7 +243,7 @@ export default function StudyToolsPage() {
       </div> :
       tab==="history" ? <section className="space-y-4"><div className={panel+" flex flex-wrap items-center justify-between gap-3 p-4"}><div><h2 className="font-bold">Learning history</h2><p className="mt-1 text-[11px] text-slate-500">{filteredHistory.length} recorded sessions</p></div><div className="flex flex-wrap items-center gap-2"><div className="relative min-w-40 flex-1 sm:w-56"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={14}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search videos…" className={field+" py-2.5 pl-9"}/></div><select value={historyFilter} onChange={e=>setHistoryFilter(e.target.value as typeof historyFilter)} className="rounded-xl border border-white/10 bg-[#151520] px-3 py-2.5 text-xs text-white"><option value="all">All videos</option><option value="completed">Completed</option><option value="progress">In progress</option></select></div></div>{filteredHistory.map(item=>{const video=videoMap.get(item.video_id);return <article key={item.id} className={panel+" flex items-center gap-3 p-3 sm:gap-4 sm:p-4"}><div className="relative h-16 w-28 shrink-0 overflow-hidden rounded-xl bg-slate-900 sm:h-[76px] sm:w-32"><img loading="lazy" decoding="async" src={video?.thumbnail_url||""} alt="" className="h-full w-full object-cover"/><span className="absolute bottom-1 right-1 rounded bg-black/75 px-1.5 py-0.5 text-[9px]">{clock(item.position_seconds)}</span></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{video?.title??"YouTube video"}</p><div className="mt-1 flex flex-wrap items-center gap-2 text-[10px] text-slate-500"><span>{item.completed?"Completed":"In progress"}</span><span>·</span><span>{clock(item.position_seconds)} / {clock(item.duration_seconds)}</span><span>·</span><span>{new Date(item.last_watched_at).toLocaleDateString()}</span></div><div className="mt-2 h-1 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-300" style={{width:(item.completed?100:item.duration_seconds?Math.min(100,item.position_seconds/item.duration_seconds*100):0)+"%"}}/></div></div>{video&&<a href={"/watch/"+video.youtube_video_id} className="rounded-xl bg-violet-500/15 p-3 text-violet-200 hover:bg-violet-500/25"><Play size={15}/></a>}</article>;})}{filteredHistory.length===0&&<div className={panel+" p-12 text-center text-sm text-slate-500"}>No watch sessions found.</div>}</section> :
       <div className="grid gap-5 lg:grid-cols-[350px_1fr]">
-        <form onSubmit={saveGoal} className={panel+" h-fit space-y-4 p-5"}><div className="flex items-center gap-3"><div className="rounded-xl bg-amber-300/15 p-2.5 text-amber-200"><Target size={20}/></div><div><h2 className="font-bold">Daily study target</h2><p className="text-[11px] text-slate-500">Build a consistent learning habit</p></div></div><label className="block text-xs font-medium text-slate-400">Minutes per day<input type="number" min="1" max="1440" value={goalMinutes} onChange={e=>setGoalMinutes(e.target.value)} className={field+" mt-2"}/></label><div className="grid grid-cols-3 gap-2">{[30,60,120].map(value=><button type="button" key={value} onClick={()=>setGoalMinutes(String(value))} className={"rounded-xl border py-2 text-xs font-bold transition "+(goalMinutes===String(value)?"border-violet-400/50 bg-violet-500/20 text-violet-100":"border-white/10 bg-white/[.03] text-slate-400 hover:bg-white/10")}>{value} min</button>)}</div><button disabled={saving} className="w-full rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 p-3.5 text-sm font-bold text-slate-950 disabled:opacity-40">{saving?"Saving…":"Save today's goal"}</button><p className="text-[11px] leading-5 text-slate-500">Goal is saved against your local calendar date. Study session tracking is used to calculate completed minutes.</p></form>
+        <form onSubmit={saveGoal} className={panel+" h-fit space-y-4 p-5"}><div className="flex items-center gap-3"><div className="rounded-xl bg-amber-300/15 p-2.5 text-amber-200"><Target size={20}/></div><div><h2 className="font-bold">Daily study target</h2><p className="text-[11px] text-slate-500">Build a consistent learning habit</p></div></div><label className="block text-xs font-medium text-slate-400">Minutes per day<input type="number" min="1" max="1440" value={goalMinutes} onChange={e=>setGoalMinutes(e.target.value)} className={field+" mt-2"}/></label><div className="grid grid-cols-3 gap-2">{[30,60,120].map(value=><button type="button" key={value} onClick={()=>setGoalMinutes(String(value))} className={"rounded-xl border py-2 text-xs font-bold transition "+(goalMinutes===String(value)?"border-violet-400/50 bg-violet-500/20 text-violet-100":"border-white/10 bg-white/[.03] text-slate-400 hover:bg-white/10")}>{value} min</button>)}</div><button disabled={saving} className="w-full rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 p-3.5 text-sm font-bold text-slate-950 disabled:opacity-40">{saving?"Saving…":"Save today's goal"}</button><p className="text-[11px] leading-5 text-slate-500">দিন গণনা বাংলাদেশ সময় (Asia/Dhaka) অনুযায়ী—প্রতিদিন রাত ১২টায় নতুন লক্ষ্য-দিন শুরু হবে। ভিডিও দেখার সময় স্বয়ংক্রিয়ভাবে যোগ হবে।</p></form>
         <section className={panel+" p-5 sm:p-6"}><div className="mb-5 flex items-center justify-between"><div><h2 className="font-bold">Goal history</h2><p className="mt-1 text-[11px] text-slate-500">Your saved daily targets and progress</p></div><Timer className="text-amber-200" size={22}/></div>{goals.map(goal=><div key={goal.id} className="border-b border-white/[.06] py-4 last:border-0"><div className="flex flex-wrap items-center justify-between gap-2 text-sm"><span className="font-semibold">{new Date(goal.goal_date+"T12:00:00").toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric",year:"numeric"})}</span><span className="text-xs tabular-nums text-slate-400">{goal.completed_minutes} / {goal.target_minutes} min</span></div><div className="mt-3 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 via-fuchsia-400 to-cyan-300" style={{width:Math.min(100,goal.completed_minutes/goal.target_minutes*100)+"%"}}/></div><p className="mt-2 text-right text-[10px] text-slate-500">{Math.round(Math.min(100,goal.completed_minutes/goal.target_minutes*100))}% completed</p></div>)}{goals.length===0&&<div className="rounded-2xl border border-dashed border-white/10 p-10 text-center"><Target className="mx-auto text-slate-600" size={25}/><p className="mt-3 text-sm text-slate-400">Set your first daily study goal to start tracking consistency.</p></div>}</section>
       </div>}
       <footer className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-white/[.07] pt-5 text-[10px] text-slate-600"><span>STUDY STUDIO · Your learning, beautifully organized</span><span>Notes · Bookmarks · Progress · Goals</span></footer>
