@@ -1,0 +1,248 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
+import {
+  ArrowLeft, BookOpen, Bookmark, CheckCircle2, ChevronLeft, ChevronRight,
+  Clock3, Download, FileText, Filter, GraduationCap, LayoutDashboard,
+  ListChecks, LoaderCircle, LockKeyhole, MinusCircle, Plus, Search,
+  ShieldCheck, Sparkles, Timer, Trophy, XCircle
+} from "lucide-react";
+
+type Question = {
+  id: string; subject: string; topic: string; difficulty: "easy"|"medium"|"hard";
+  question: string; options: string[]; answer_index: number; explanation: string;
+  source_label: string; exam_year: number|null;
+};
+type Resource = {
+  id: string; title: string; category: string; description: string; resource_type: string;
+  file_url: string; exam_name: string; published_year: number|null;
+};
+type Attempt = {
+  id: string; exam_title: string; total_questions: number; correct_count: number;
+  wrong_count: number; skipped_count: number; final_score: number; completed_at: string;
+};
+
+const db = () => createClient() as any;
+const formatTime = (seconds: number) => {
+  const safe = Math.max(0, seconds);
+  return String(Math.floor(safe/60)).padStart(2,"0")+":"+String(safe%60).padStart(2,"0");
+};
+
+export default function JobPrepPage() {
+  const [userId,setUserId] = useState("");
+  const [role,setRole] = useState("student");
+  const [questions,setQuestions] = useState<Question[]>([]);
+  const [resources,setResources] = useState<Resource[]>([]);
+  const [attempts,setAttempts] = useState<Attempt[]>([]);
+  const [bookmarks,setBookmarks] = useState<string[]>([]);
+  const [loading,setLoading] = useState(true);
+  const [tab,setTab] = useState<"overview"|"practice"|"exam"|"pdf"|"history"|"admin">("overview");
+  const [subject,setSubject] = useState("All");
+  const [search,setSearch] = useState("");
+  const [mode,setMode] = useState<"practice"|"timed"|"full">("practice");
+  const [questionCount,setQuestionCount] = useState(25);
+  const [duration,setDuration] = useState(30);
+  const [negative,setNegative] = useState(0.25);
+  const [examQuestions,setExamQuestions] = useState<Question[]>([]);
+  const [answers,setAnswers] = useState<Record<string,number>>({});
+  const [current,setCurrent] = useState(0);
+  const [remaining,setRemaining] = useState(0);
+  const [startedAt,setStartedAt] = useState(0);
+  const [submitted,setSubmitted] = useState(false);
+  const [saving,setSaving] = useState(false);
+  const [adminTitle,setAdminTitle] = useState("");
+  const [adminUrl,setAdminUrl] = useState("");
+  const [adminCategory,setAdminCategory] = useState("BCS");
+  const [adminQuestion,setAdminQuestion] = useState("");
+  const [adminOptions,setAdminOptions] = useState(["","","",""]);
+  const [adminAnswer,setAdminAnswer] = useState(0);
+  const [adminExplanation,setAdminExplanation] = useState("");
+  const [adminSubject,setAdminSubject] = useState("বাংলাদেশ বিষয়াবলি");
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    try {
+      const client=db();
+      const {data:{user},error:authError}=await client.auth.getUser();
+      if(authError||!user) { window.location.href="/login"; return; }
+      setUserId(user.id);
+      const [profileRes,questionRes,resourceRes,attemptRes,bookmarkRes]=await Promise.all([
+        client.from("profiles").select("role").eq("id",user.id).maybeSingle(),
+        client.from("job_questions").select("id,subject,topic,difficulty,question,options,answer_index,explanation,source_label,exam_year").eq("is_published",true).order("subject").limit(500),
+        client.from("job_resources").select("id,title,category,description,resource_type,file_url,exam_name,published_year").eq("is_published",true).order("created_at",{ascending:false}),
+        client.from("job_exam_attempts").select("id,exam_title,total_questions,correct_count,wrong_count,skipped_count,final_score,completed_at").order("completed_at",{ascending:false}).limit(10),
+        client.from("job_question_bookmarks").select("question_id")
+      ]);
+      if(profileRes.error) throw profileRes.error;
+      setRole(profileRes.data?.role??"student");
+      if(questionRes.error) throw questionRes.error;
+      if(resourceRes.error) throw resourceRes.error;
+      if(attemptRes.error) throw attemptRes.error;
+      if(bookmarkRes.error) throw bookmarkRes.error;
+      setQuestions((questionRes.data??[]) as Question[]);
+      setResources((resourceRes.data??[]) as Resource[]);
+      setAttempts((attemptRes.data??[]) as Attempt[]);
+      setBookmarks((bookmarkRes.data??[]).map((x:any)=>x.question_id));
+    } catch(e) { toast.error(e instanceof Error?e.message:"ডেটা লোড করা যায়নি"); }
+    finally { setLoading(false); }
+  },[]);
+
+  useEffect(()=>{void loadData();},[loadData]);
+  useEffect(()=>{
+    if(!examQuestions.length||submitted||mode==="practice") return;
+    const timer=window.setInterval(()=>{
+      setRemaining(value=>{
+        if(value<=1){window.clearInterval(timer);return 0;}
+        return value-1;
+      });
+    },1000);
+    return ()=>window.clearInterval(timer);
+  },[examQuestions.length,submitted,mode]);
+  useEffect(()=>{
+    if(examQuestions.length && mode!=="practice" && remaining===0 && !submitted && startedAt>0) void submitExam(true);
+    // submitExam is intentionally triggered only when the countdown reaches zero.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[remaining]);
+
+  const subjects=useMemo(()=>["All",...Array.from(new Set(questions.map(q=>q.subject)))],[questions]);
+  const filtered=useMemo(()=>questions.filter(q=>(subject==="All"||q.subject===subject)&&(!search||q.question.toLowerCase().includes(search.toLowerCase())||q.subject.toLowerCase().includes(search.toLowerCase()))),[questions,subject,search]);
+  const correct=examQuestions.filter(q=>answers[q.id]===q.answer_index).length;
+  const wrong=examQuestions.filter(q=>answers[q.id]!==undefined&&answers[q.id]!==q.answer_index).length;
+  const skipped=examQuestions.length-correct-wrong;
+  const finalScore=Math.max(0,correct-wrong*negative);
+
+  function startExam(nextMode:"practice"|"timed"|"full") {
+    if(!questions.length){toast.error("প্রশ্নব্যাংক এখনো লোড হয়নি");return;}
+    const pool=questions.filter(q=>subject==="All"||q.subject===subject);
+    if(!pool.length){toast.error("এই বিষয়ের প্রশ্ন পাওয়া যায়নি");return;}
+    const shuffled=[...pool].sort(()=>Math.random()-.5);
+    const count=nextMode==="full"?Math.min(100,shuffled.length):Math.min(questionCount,shuffled.length);
+    setExamQuestions(shuffled.slice(0,count));
+    setAnswers({});
+    setCurrent(0);
+    setMode(nextMode);
+    setRemaining(nextMode==="practice"?0:duration*60);
+    setStartedAt(Date.now());
+    setSubmitted(false);
+    setTab(nextMode==="practice"?"practice":"exam");
+  }
+
+  async function submitExam(auto=false) {
+    if(submitted||!examQuestions.length||saving)return;
+    setSaving(true);
+    const c=examQuestions.filter(q=>answers[q.id]===q.answer_index).length;
+    const w=examQuestions.filter(q=>answers[q.id]!==undefined&&answers[q.id]!==q.answer_index).length;
+    const sk=examQuestions.length-c-w;
+    const score=Math.max(0,c-w*negative);
+    const used=startedAt?Math.max(0,Math.floor((Date.now()-startedAt)/1000)):0;
+    setSubmitted(true);
+    try{
+      const {error}=await db().from("job_exam_attempts").insert({
+        user_id:userId,exam_title:mode==="full"?"BCS Full Model Test":mode==="timed"?"Timed Job Exam":"Practice Session",
+        exam_mode:mode,total_questions:examQuestions.length,correct_count:c,wrong_count:w,skipped_count:sk,
+        raw_score:c,negative_marks:w*negative,final_score:score,time_taken_seconds:used,
+        answers:examQuestions.map(q=>({question_id:q.id,selected:answers[q.id]??null,correct:q.answer_index}))
+      });
+      if(error) throw error;
+      toast.success(auto?"সময় শেষ—পরীক্ষা জমা হয়েছে":"পরীক্ষার ফলাফল সংরক্ষিত হয়েছে");
+      await loadData();
+    }catch(e){toast.error(e instanceof Error?e.message:"ফলাফল সংরক্ষণ হয়নি");}
+    finally{setSaving(false);}
+  }
+
+  async function toggleBookmark(id:string){
+    const client=db();
+    if(bookmarks.includes(id)){
+      const {error}=await client.from("job_question_bookmarks").delete().eq("user_id",userId).eq("question_id",id);
+      if(error){toast.error(error.message);return;}
+      setBookmarks(old=>old.filter(x=>x!==id));
+    }else{
+      const {error}=await client.from("job_question_bookmarks").insert({user_id:userId,question_id:id});
+      if(error){toast.error(error.message);return;}
+      setBookmarks(old=>[...old,id]);
+    }
+  }
+
+  async function addResource(){
+    if(!adminTitle.trim()||!/^https?:\/\//i.test(adminUrl)){toast.error("PDF/ফাইলের শিরোনাম ও বৈধ https লিংক দিন");return;}
+    const {error}=await db().from("job_resources").insert({title:adminTitle.trim(),category:adminCategory,description:"",resource_type:adminUrl.toLowerCase().includes(".pdf")?"pdf":"link",file_url:adminUrl.trim(),created_by:userId});
+    if(error){toast.error(error.message);return;}
+    setAdminTitle("");setAdminUrl("");toast.success("রিসোর্স প্রকাশিত হয়েছে");await loadData();
+  }
+
+  async function addQuestion(){
+    if(!adminQuestion.trim()||adminOptions.some(x=>!x.trim())){toast.error("প্রশ্ন ও চারটি অপশন পূরণ করুন");return;}
+    const {error}=await db().from("job_questions").insert({subject:adminSubject,topic:adminSubject,question:adminQuestion.trim(),options:adminOptions,answer_index:adminAnswer,explanation:adminExplanation,difficulty:"medium",source_label:"Admin curated",is_published:true});
+    if(error){toast.error(error.message);return;}
+    setAdminQuestion("");setAdminOptions(["","","",""]);setAdminExplanation("");toast.success("MCQ যোগ হয়েছে");await loadData();
+  }
+
+  const activeQuestion=examQuestions[current];
+  const nav=[["overview","Overview",LayoutDashboard],["practice","MCQ Practice",ListChecks],["exam","Timed Exam",Timer],["pdf","Job Solution PDFs",FileText],["history","My Results",Trophy]] as const;
+  if(loading)return <main className="min-h-screen grid-bg grid place-items-center text-slate-300"><LoaderCircle className="animate-spin mr-2" size={22}/> Master Edition প্রস্তুত হচ্ছে...</main>;
+
+  return <main className="min-h-screen grid-bg text-slate-100">
+    <header className="sticky top-0 z-30 border-b border-white/10 bg-[#080b14]/90 backdrop-blur-xl">
+      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
+        <a href="/dashboard" className="flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft size={17}/> StudyTube</a>
+        <div className="flex items-center gap-2"><span className="rounded-full border border-violet-300/20 bg-violet-400/10 px-3 py-1 text-[10px] font-bold tracking-wider text-violet-200">MASTER EDITION</span>{role==="admin"&&<a href="#admin" onClick={()=>setTab("admin")} className="rounded-lg border border-amber-300/20 px-3 py-1.5 text-xs text-amber-200"><ShieldCheck size={13} className="mr-1 inline"/>Admin</a>}</div>
+      </div>
+    </header>
+    <div className="mx-auto max-w-7xl px-4 py-7 sm:px-6">
+      <section className="relative mb-7 overflow-hidden rounded-3xl border border-violet-300/15 bg-gradient-to-br from-violet-600/20 via-[#12152a] to-cyan-600/10 p-6 sm:p-8">
+        <div className="absolute -right-10 -top-16 h-64 w-64 rounded-full bg-violet-500/10 blur-3xl"/>
+        <p className="relative text-xs font-bold tracking-[.22em] text-cyan-200">BANGLADESH JOB PREPARATION SUITE</p>
+        <h1 className="relative mt-3 text-3xl font-black sm:text-4xl">BCS & Job Solution <span className="gradient-text">Master Edition</span></h1>
+        <p className="relative mt-3 max-w-2xl text-sm leading-6 text-slate-400">বিসিএস, ব্যাংক, প্রাথমিক শিক্ষক, NTRCA ও অন্যান্য চাকরি পরীক্ষার জন্য MCQ অনুশীলন, সময়ভিত্তিক পরীক্ষা, নেগেটিভ মার্কিং, ফলাফল বিশ্লেষণ ও PDF রিসোর্স।</p>
+        <div className="relative mt-6 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-white/10 px-3 py-1.5">{questions.length} MCQ Questions</span><span className="rounded-full bg-white/10 px-3 py-1.5">{subjects.length-1} Subjects</span><span className="rounded-full bg-white/10 px-3 py-1.5">{resources.length} Study PDFs</span><span className="rounded-full bg-white/10 px-3 py-1.5">Negative marking enabled</span></div>
+      </section>
+
+      <nav className="mb-7 flex gap-2 overflow-x-auto pb-2">{nav.map(([id,label,Icon])=><button key={id} onClick={()=>setTab(id)} className={"flex shrink-0 items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold transition "+(tab===id?"border-violet-300/40 bg-violet-500/20 text-white":"border-white/10 bg-white/[.03] text-slate-400 hover:text-white")}><Icon size={15}/>{label}</button>)}</nav>
+
+      {tab==="overview"&&<div className="space-y-6">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[{label:"Question Bank",value:questions.length,sub:"Curated practice MCQs",icon:BookOpen},{label:"Subjects",value:subjects.length-1,sub:"Core BCS subjects",icon:GraduationCap},{label:"Exams Completed",value:attempts.length,sub:"Recent saved attempts",icon:Trophy},{label:"Bookmarked",value:bookmarks.length,sub:"Your revision list",icon:Bookmark}].map(x=><div key={x.label} className="rounded-2xl border border-white/10 bg-white/[.035] p-4"><x.icon className="mb-3 text-violet-300" size={19}/><p className="text-2xl font-black">{x.value}</p><p className="mt-1 text-sm font-semibold">{x.label}</p><p className="mt-1 text-xs text-slate-500">{x.sub}</p></div>)}
+        </div>
+        <div className="grid gap-5 lg:grid-cols-[1.1fr_.9fr]">
+          <section className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><div className="mb-4 flex items-center gap-2"><Sparkles size={18} className="text-amber-300"/><h2 className="font-bold">Start your preparation</h2></div>
+            <label className="mb-2 block text-xs text-slate-400">Subject / বিষয়</label><select value={subject} onChange={e=>setSubject(e.target.value)} className="mb-4 w-full rounded-xl border border-white/10 bg-[#101525] px-3 py-3 text-sm">{subjects.map(x=><option key={x}>{x}</option>)}</select>
+            <div className="grid gap-3 sm:grid-cols-2"><div><label className="mb-2 block text-xs text-slate-400">Question count</label><select value={questionCount} onChange={e=>setQuestionCount(Number(e.target.value))} className="w-full rounded-xl border border-white/10 bg-[#101525] px-3 py-3 text-sm">{[10,20,25,50,100].map(n=><option key={n} value={n}>{n} Questions</option>)}</select></div><div><label className="mb-2 block text-xs text-slate-400">Exam duration</label><select value={duration} onChange={e=>setDuration(Number(e.target.value))} className="w-full rounded-xl border border-white/10 bg-[#101525] px-3 py-3 text-sm">{[10,20,30,60,120].map(n=><option key={n} value={n}>{n} Minutes</option>)}</select></div></div>
+            <div className="mt-4"><label className="mb-2 block text-xs text-slate-400">Negative mark per wrong answer</label><select value={negative} onChange={e=>setNegative(Number(e.target.value))} className="w-full rounded-xl border border-white/10 bg-[#101525] px-3 py-3 text-sm"><option value={0}>0.00 (No negative)</option><option value={0.25}>0.25</option><option value={0.5}>0.50</option><option value={1}>1.00</option></select></div>
+            <div className="mt-5 grid gap-2 sm:grid-cols-3"><button onClick={()=>startExam("practice")} className="rounded-xl bg-violet-500 px-3 py-3 text-xs font-bold hover:bg-violet-400">Practice Mode</button><button onClick={()=>startExam("timed")} className="rounded-xl border border-cyan-300/30 bg-cyan-400/10 px-3 py-3 text-xs font-bold text-cyan-100 hover:bg-cyan-400/20">Timed Exam</button><button onClick={()=>startExam("full")} className="rounded-xl border border-amber-300/30 bg-amber-400/10 px-3 py-3 text-xs font-bold text-amber-100 hover:bg-amber-400/20">Full Model Test</button></div>
+          </section>
+          <section className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><h2 className="mb-4 font-bold">Exam rules & scoring</h2><div className="space-y-3 text-sm text-slate-400"><p className="flex gap-2"><CheckCircle2 size={16} className="shrink-0 text-emerald-300"/> Correct answer: +1 mark</p><p className="flex gap-2"><XCircle size={16} className="shrink-0 text-rose-300"/> Wrong answer: selected negative mark</p><p className="flex gap-2"><MinusCircle size={16} className="shrink-0 text-slate-500"/> Unanswered: 0 mark</p><p className="flex gap-2"><Clock3 size={16} className="shrink-0 text-cyan-300"/> Timer auto-submits the exam at zero</p><p className="flex gap-2"><Bookmark size={16} className="shrink-0 text-amber-300"/> Bookmark difficult questions for revision</p></div><button onClick={()=>setTab("pdf")} className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl border border-white/10 py-3 text-xs font-semibold hover:bg-white/5"><FileText size={15}/> Browse Job Solution PDFs</button></section>
+        </div>
+        <section className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><h2 className="mb-4 font-bold">Recent exam performance</h2>{attempts.length===0?<p className="text-sm text-slate-500">এখনো কোনো পরীক্ষা দেননি। প্রথম মডেল টেস্ট শুরু করুন।</p>:<div className="space-y-3">{attempts.slice(0,5).map(a=><div key={a.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-white/5 pb-3 last:border-0"><div><p className="text-sm font-semibold">{a.exam_title}</p><p className="mt-1 text-xs text-slate-500">{new Date(a.completed_at).toLocaleString()}</p></div><div className="text-right"><p className="font-bold text-cyan-200">{Number(a.final_score).toFixed(2)} / {a.total_questions}</p><p className="text-[11px] text-slate-500">{a.correct_count} correct · {a.wrong_count} wrong</p></div></div>)}</div>}</section>
+      </div>}
+
+      {(tab==="practice"||tab==="exam")&&<section className="rounded-2xl border border-white/10 bg-white/[.03] p-4 sm:p-6">
+        {!examQuestions.length?<div className="py-12 text-center"><ListChecks className="mx-auto mb-3 text-violet-300" size={30}/><h2 className="font-bold">কোনো পরীক্ষা চালু নেই</h2><button onClick={()=>setTab("overview")} className="mt-4 rounded-xl bg-violet-500 px-5 py-3 text-sm">Start an exam</button></div>:<>
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-violet-300">{mode.toUpperCase()} MODE</p><h2 className="mt-1 font-bold">{subject==="All"?"BCS Master Test":subject}</h2></div><div className="flex items-center gap-3"><span className="text-xs text-slate-400">{current+1} / {examQuestions.length}</span>{mode!=="practice"&&<span className={"flex items-center gap-2 rounded-xl px-3 py-2 font-mono text-sm "+(remaining<60?"bg-rose-500/15 text-rose-200":"bg-cyan-400/10 text-cyan-100")}><Timer size={15}/>{formatTime(remaining)}</span>}</div></div>
+          <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-violet-500 to-cyan-400" style={{width:((current+1)/examQuestions.length*100)+"%"}}/></div>
+          {!submitted?<><div className="mb-5 flex items-center justify-between gap-3"><span className="rounded-full bg-violet-400/10 px-3 py-1 text-xs text-violet-200">{activeQuestion?.subject}</span>{activeQuestion&&<button onClick={()=>void toggleBookmark(activeQuestion.id)} className={"rounded-lg border p-2 "+(bookmarks.includes(activeQuestion.id)?"border-amber-300/40 text-amber-200":"border-white/10 text-slate-400")} aria-label="Bookmark question"><Bookmark size={16} fill={bookmarks.includes(activeQuestion.id)?"currentColor":"none"}/></button>}</div>
+            <h3 className="mb-6 text-lg font-bold leading-8 sm:text-xl">{activeQuestion?.question}</h3>
+            <div className="grid gap-3">{activeQuestion?.options.map((option,i)=><button key={i} onClick={()=>setAnswers(old=>({...old,[activeQuestion.id]:i}))} className={"flex items-center gap-3 rounded-xl border p-4 text-left text-sm transition "+(answers[activeQuestion.id]===i?"border-violet-300/50 bg-violet-500/15 text-white":"border-white/10 bg-black/10 text-slate-300 hover:border-white/20 hover:bg-white/5")}><span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 text-xs font-bold">{String.fromCharCode(65+i)}</span>{option}</button>)}</div>
+            <div className="mt-7 flex flex-wrap items-center justify-between gap-3"><button disabled={current===0} onClick={()=>setCurrent(x=>Math.max(0,x-1))} className="rounded-xl border border-white/10 px-4 py-3 text-xs disabled:opacity-30"><ChevronLeft size={15} className="mr-1 inline"/> Previous</button><button onClick={()=>setCurrent(x=>Math.min(examQuestions.length-1,x+1))} className="rounded-xl border border-white/10 px-4 py-3 text-xs">Next <ChevronRight size={15} className="ml-1 inline"/></button><button disabled={saving} onClick={()=>void submitExam()} className="rounded-xl bg-emerald-500 px-5 py-3 text-xs font-bold text-white disabled:opacity-50">{saving?"Saving...":"Submit exam"}</button></div>
+            <div className="mt-6 flex flex-wrap gap-2 border-t border-white/10 pt-5">{examQuestions.map((q,i)=><button key={q.id} onClick={()=>setCurrent(i)} className={"grid h-8 w-8 place-items-center rounded-lg text-[11px] "+(current===i?"bg-violet-500 text-white":answers[q.id]!==undefined?"bg-emerald-400/20 text-emerald-200":"bg-white/5 text-slate-500")}>{i+1}</button>)}</div>
+          </>:<><div className="grid gap-3 sm:grid-cols-4">{[{label:"Final score",value:finalScore.toFixed(2),color:"text-cyan-200"},{label:"Correct",value:correct,color:"text-emerald-200"},{label:"Wrong",value:wrong,color:"text-rose-200"},{label:"Skipped",value:skipped,color:"text-slate-300"}].map(x=><div key={x.label} className="rounded-xl border border-white/10 bg-black/10 p-4"><p className="text-xs text-slate-500">{x.label}</p><p className={"mt-2 text-2xl font-black "+x.color}>{x.value}</p></div>)}</div><div className="mt-5 flex flex-wrap gap-3"><button onClick={()=>{setExamQuestions([]);setSubmitted(false);setTab("overview");}} className="rounded-xl bg-violet-500 px-5 py-3 text-sm font-bold">Back to dashboard</button><button onClick={()=>window.print()} className="rounded-xl border border-white/10 px-5 py-3 text-sm"><Download size={15} className="mr-2 inline"/> Print result / Save PDF</button></div><div className="mt-6 space-y-4">{examQuestions.map((q,i)=><article key={q.id} className="rounded-xl border border-white/10 p-4"><p className="text-sm font-semibold">{i+1}. {q.question}</p><p className="mt-2 text-xs text-slate-400">Your answer: {answers[q.id]===undefined?"Not answered":q.options[answers[q.id]]}</p><p className="mt-1 text-xs text-emerald-200">Correct answer: {q.options[q.answer_index]}</p><p className="mt-2 text-xs leading-5 text-slate-500">{q.explanation}</p></article>)}</div></>}
+        </>}
+      </section>}
+
+      {tab==="pdf"&&<section><div className="mb-5 flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-bold">Job Solution PDF Library</h2><p className="mt-1 text-sm text-slate-500">BCS, bank, primary, NTRCA and other job preparation materials</p></div><span className="rounded-full bg-white/5 px-3 py-2 text-xs text-slate-400">{resources.length} resources</span></div>{resources.length===0?<div className="rounded-2xl border border-dashed border-white/15 p-12 text-center"><FileText className="mx-auto mb-3 text-slate-500" size={30}/><p className="font-semibold">PDF library is ready</p><p className="mt-2 text-sm text-slate-500">Admin panel থেকে বৈধ PDF লিংক যোগ করলে এখানে দেখা যাবে।</p></div>:<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{resources.map(r=><article key={r.id} className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><div className="mb-4 flex h-10 w-10 items-center justify-center rounded-xl bg-rose-400/10 text-rose-200"><FileText size={20}/></div><p className="text-xs font-bold uppercase tracking-wider text-violet-200">{r.category} {r.published_year??""}</p><h3 className="mt-2 font-bold">{r.title}</h3><p className="mt-2 line-clamp-3 text-xs leading-5 text-slate-500">{r.description||r.exam_name||"Job preparation resource"}</p><a href={r.file_url} target="_blank" rel="noreferrer" className="mt-5 flex items-center justify-center gap-2 rounded-xl border border-white/10 px-4 py-3 text-xs font-semibold hover:bg-white/5"><Download size={15}/> Open / Download PDF</a></article>)}</div>}</section>}
+
+      {tab==="history"&&<section className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><h2 className="mb-5 text-xl font-bold">My Exam History</h2>{attempts.length===0?<p className="text-sm text-slate-500">আপনার পরীক্ষার ফলাফল এখানে সংরক্ষিত হবে।</p>:<div className="space-y-3">{attempts.map(a=><div key={a.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-4"><div><p className="font-semibold">{a.exam_title}</p><p className="mt-1 text-xs text-slate-500">{new Date(a.completed_at).toLocaleString()}</p><p className="mt-1 text-xs text-slate-500">{a.correct_count} correct · {a.wrong_count} wrong · {a.skipped_count} skipped</p></div><p className="text-xl font-black text-cyan-200">{Number(a.final_score).toFixed(2)}<span className="text-xs text-slate-500"> / {a.total_questions}</span></p></div>)}</div>}</section>}
+
+      {tab==="admin"&&<section id="admin" className="space-y-5">{role!=="admin"?<div className="rounded-2xl border border-amber-300/20 bg-amber-400/5 p-7 text-center"><LockKeyhole className="mx-auto mb-3 text-amber-200" size={30}/><h2 className="text-lg font-bold">Admin access required</h2><p className="mx-auto mt-2 max-w-lg text-sm text-slate-400">এই প্যানেলটি ডাটাবেস-নির্ধারিত admin role দিয়ে সুরক্ষিত। সাধারণ student account দিয়ে প্রশ্ন বা রিসোর্স প্রকাশ করা যাবে না।</p></div>:<>
+        <div><h2 className="text-xl font-bold">Master Admin Panel</h2><p className="mt-1 text-sm text-slate-500">Question bank ও PDF resources পরিচালনা করুন</p></div>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <form onSubmit={e=>{e.preventDefault();void addQuestion();}} className="space-y-3 rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="font-bold">Add MCQ Question</h3><select value={adminSubject} onChange={e=>setAdminSubject(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{subjects.filter(x=>x!=="All").map(x=><option key={x}>{x}</option>)}</select><textarea value={adminQuestion} onChange={e=>setAdminQuestion(e.target.value)} placeholder="প্রশ্ন লিখুন..." className="min-h-24 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/>{adminOptions.map((x,i)=><div key={i} className="flex gap-2"><input value={x} onChange={e=>setAdminOptions(old=>old.map((v,j)=>j===i?e.target.value:v))} placeholder={"Option "+String.fromCharCode(65+i)} className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><input type="radio" checked={adminAnswer===i} onChange={()=>setAdminAnswer(i)} aria-label={"Correct answer "+(i+1)} className="accent-violet-400"/></div>)}<textarea value={adminExplanation} onChange={e=>setAdminExplanation(e.target.value)} placeholder="ব্যাখ্যা (ঐচ্ছিক)" className="min-h-20 w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><button className="w-full rounded-xl bg-violet-500 p-3 text-sm font-bold">Publish question</button></form>
+          <form onSubmit={e=>{e.preventDefault();void addResource();}} className="space-y-3 rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="font-bold">Add PDF / Job Solution</h3><input value={adminTitle} onChange={e=>setAdminTitle(e.target.value)} placeholder="PDF title" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><select value={adminCategory} onChange={e=>setAdminCategory(e.target.value)} className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm">{["BCS","Bank","Primary","NTRCA","Ministry","Other"].map(x=><option key={x}>{x}</option>)}</select><input type="url" value={adminUrl} onChange={e=>setAdminUrl(e.target.value)} placeholder="Public PDF URL (https://...)" className="w-full rounded-xl border border-white/10 bg-[#101525] p-3 text-sm"/><p className="text-xs leading-5 text-slate-500">নিরাপত্তার জন্য এখানে সরাসরি ফাইল আপলোড নয়; অনুমোদিত public PDF URL যুক্ত করুন। পরে Supabase Storage সংযোগ করে native upload যোগ করা যাবে।</p><button className="w-full rounded-xl border border-cyan-300/30 bg-cyan-400/10 p-3 text-sm font-bold text-cyan-100">Publish resource</button></form>
+        </div>
+        <div className="rounded-2xl border border-white/10 bg-white/[.03] p-5"><h3 className="mb-3 font-bold">Content overview</h3><p className="text-sm text-slate-400">{questions.length} published questions · {resources.length} published resources</p></div>
+      </>}</section>}
+      <footer className="mt-10 border-t border-white/5 pt-5 text-center text-[11px] text-slate-600">StudyTube Job Prep Master Edition · Practice questions are for preparation; verify official exam notices and answer keys.</footer>
+    </div>
+  </main>;
+}
