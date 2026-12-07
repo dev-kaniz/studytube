@@ -140,12 +140,31 @@ export default function JobPrepPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[remaining]);
 
-  const subjects=useMemo(()=>["All",...Array.from(new Set(questions.map(q=>q.subject)))],[questions]);
+  const coreSubjects=["বাংলা","English","বাংলাদেশ বিষয়াবলি","আন্তর্জাতিক","বিজ্ঞান","গণিত","কম্পিউটার ও ICT","ভূগোল ও পরিবেশ","নৈতিকতা ও সুশাসন","বাংলাদেশ অর্থনীতি"];
+  const subjects=useMemo(()=>["All",...Array.from(new Set([...coreSubjects,...questions.map(q=>q.subject)]))],[questions]);
   const filtered=useMemo(()=>questions.filter(q=>(subject==="All"||q.subject===subject)&&(!search||q.question.toLowerCase().includes(search.toLowerCase())||q.subject.toLowerCase().includes(search.toLowerCase()))),[questions,subject,search]);
   const correct=resultSummary?.correct_count??0;
   const wrong=resultSummary?.wrong_count??0;
   const skipped=resultSummary?.skipped_count??0;
   const finalScore=resultSummary?.final_score??0;
+
+  function startDemoTest(){
+    const demo=questions.filter(q=>q.source_label==="Demo Practice Set");
+    if(!demo.length){toast.error("Demo প্রশ্ন এখনো পাওয়া যায়নি");return;}
+    const shuffled=[...demo].sort(()=>Math.random()-.5);
+    setExamQuestions(shuffled.slice(0,10));setAnswers({});setCurrent(0);setMode("practice");
+    setRemaining(0);setStartedAt(Date.now());setSubmitted(false);setResultSummary(null);
+    setResultDetails({});setTab("practice");setSubject("All");
+  }
+
+  function startQuickSubject(subjectName:string){
+    const pool=questions.filter(q=>q.subject===subjectName);
+    if(!pool.length){toast.error("এই বিষয়ে এখনো প্রশ্ন নেই");return;}
+    const shuffled=[...pool].sort(()=>Math.random()-.5);
+    setExamQuestions(shuffled.slice(0,10));setAnswers({});setCurrent(0);setMode("practice");
+    setRemaining(0);setStartedAt(Date.now());setSubmitted(false);setResultSummary(null);
+    setResultDetails({});setSubject(subjectName);setTab("practice");
+  }
 
   function startExam(nextMode:"practice"|"timed"|"full") {
     if(!questions.length){toast.error("প্রশ্নব্যাংক এখনো লোড হয়নি");return;}
@@ -314,6 +333,11 @@ export default function JobPrepPage() {
         <p className="relative mt-3 max-w-2xl text-sm leading-6 text-slate-400">বিসিএস, ব্যাংক, প্রাথমিক শিক্ষক, NTRCA ও অন্যান্য চাকরি পরীক্ষার জন্য MCQ অনুশীলন, সময়ভিত্তিক পরীক্ষা, নেগেটিভ মার্কিং, ফলাফল বিশ্লেষণ ও PDF রিসোর্স।</p>
         <div className="relative mt-6 flex flex-wrap gap-2 text-xs"><span className="rounded-full bg-white/10 px-3 py-1.5">{questions.length} MCQ Questions</span><span className="rounded-full bg-white/10 px-3 py-1.5">{subjects.length-1} Subjects</span><span className="rounded-full bg-white/10 px-3 py-1.5">{resources.length} Study PDFs</span><span className="rounded-full bg-white/10 px-3 py-1.5">Negative marking enabled</span></div>
       </section>
+
+      {tab==="overview"&&<section className="mb-6 rounded-2xl border border-cyan-300/15 bg-cyan-400/[.035] p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-bold">Quick Practice · দ্রুত অনুশীলন</h2><p className="mt-1 text-xs text-slate-400">এক ক্লিকে ১০টি প্রশ্ন শুরু করুন—বিষয়ভিত্তিক অথবা Demo Set</p></div><button onClick={startDemoTest} className="rounded-xl bg-gradient-to-r from-cyan-500 to-violet-500 px-4 py-2.5 text-xs font-bold text-white">Demo Questions · ১০টি</button></div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">{subjects.filter(x=>x!=="All").map(s=><button key={s} onClick={()=>startQuickSubject(s)} className="flex min-h-16 flex-col items-start justify-center rounded-xl border border-white/10 bg-black/10 px-3 py-2 text-left hover:border-cyan-300/30 hover:bg-cyan-400/[.06]"><span className="text-xs font-semibold text-slate-200">{s}</span><span className="mt-1 text-[10px] text-slate-500">{questions.filter(q=>q.subject===s).length} প্রশ্ন · Quick 10</span></button>)}</div>
+      </section>}
 
       <nav className="mb-7 flex gap-2 overflow-x-auto pb-2">{nav.map(([id,label,Icon])=><button key={id} onClick={()=>setTab(id)} className={"flex shrink-0 items-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold transition "+(tab===id?"border-violet-300/40 bg-violet-500/20 text-white":"border-white/10 bg-white/[.03] text-slate-400 hover:text-white")}><Icon size={15}/>{label}</button>)}</nav>
 
