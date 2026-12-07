@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import AdmitCards from "./admit-cards";
 import { toast } from "sonner";
 import {
   ArrowLeft, BookOpen, Bookmark, CheckCircle2, ChevronLeft, ChevronRight,
@@ -54,7 +55,7 @@ export default function JobPrepPage() {
   const [eventNegative,setEventNegative] = useState(0.25);
   const [eventTitleOverride,setEventTitleOverride] = useState("");
   const [loading,setLoading] = useState(true);
-  const [tab,setTab] = useState<"overview"|"practice"|"exam"|"events"|"leaderboard"|"pdf"|"history"|"admin">("overview");
+  const [tab,setTab] = useState<"overview"|"practice"|"exam"|"events"|"leaderboard"|"pdf"|"history"|"admit"|"admin">("overview");
   const [subject,setSubject] = useState("All");
   const [search,setSearch] = useState("");
   const [mode,setMode] = useState<"practice"|"timed"|"full">("practice");
@@ -295,7 +296,7 @@ export default function JobPrepPage() {
   }
 
   const activeQuestion=examQuestions[current];
-  const nav=[["overview","Overview",LayoutDashboard],["practice","MCQ Practice",ListChecks],["exam","Timed Exam",Timer],["events","Live & Upcoming",Clock3],["leaderboard","Global Leaderboard",Trophy],["pdf","Job Solution PDFs",FileText],["history","My Results",Trophy],...(role==="admin"?[["admin","Admin Panel",ShieldCheck] as const]:[])] as const;
+  const nav=[["overview","Overview",LayoutDashboard],["practice","MCQ Practice",ListChecks],["exam","Timed Exam",Timer],["events","Live & Upcoming",Clock3],["leaderboard","Global Leaderboard",Trophy],["pdf","Job Solution PDFs",FileText],["history","My Results",Trophy],["admit","Admit Card",FileText],...(role==="admin"?[["admin","Admin Panel",ShieldCheck] as const]:[])] as const;
   if(loading)return <main className="min-h-screen grid-bg grid place-items-center text-slate-300"><LoaderCircle className="animate-spin mr-2" size={22}/> Master Edition প্রস্তুত হচ্ছে...</main>;
 
   return <main className="min-h-screen grid-bg text-slate-100">
@@ -345,6 +346,8 @@ export default function JobPrepPage() {
         </>}
       </section>}
 
+
+      {tab==="admit"&&<AdmitCards/>}
 
       {tab==="events"&&<section className="space-y-5">
         <div><h2 className="text-xl font-bold">Live & Upcoming Exams</h2><p className="mt-1 text-sm text-slate-500">নির্ধারিত সময় অনুযায়ী পরীক্ষায় রেজিস্ট্রেশন ও অংশগ্রহণ করুন</p></div>
