@@ -193,7 +193,7 @@ export default function ChannelExplorerPage() {
       <div className="mx-auto max-w-7xl">
         <a href="/dashboard" className="mb-6 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft size={16}/> Dashboard</a>
         <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div><p className="text-xs font-semibold uppercase tracking-[.22em] text-violet-300">Your subscriptions</p><h1 className="mt-2 text-3xl font-bold sm:text-4xl">Channel <span className="gradient-text">Explorer</span></h1><p className="mt-2 text-sm text-slate-400">Follow public YouTube channels without the algorithm feed.</p></div>
+          <div><p className="text-xs font-semibold uppercase tracking-[.22em] text-violet-300">Your subscriptions</p><h1 className="mt-2 text-3xl font-bold sm:text-4xl">Channel <span className="gradient-text">Explorer</span></h1><p className="mt-2 text-sm text-slate-400">Add channels, playlists, and individual videos to your focused learning space.</p></div>
           <form onSubmit={addChannel} className="glass flex w-full max-w-xl items-center gap-2 rounded-2xl p-2">
             <Youtube className="ml-2 shrink-0 text-red-400" size={20}/>
             <input value={input} onChange={event => setInput(event.target.value)} placeholder="Channel URL, playlist URL, or video URL…" className="min-w-0 flex-1 bg-transparent px-1 py-3 text-sm outline-none placeholder:text-slate-600"/>
@@ -203,7 +203,7 @@ export default function ChannelExplorerPage() {
         </div>
 
         {loading ? <div className="glass flex items-center justify-center gap-3 rounded-3xl p-16 text-slate-300"><LoaderCircle className="animate-spin" size={20}/> Loading your channels…</div> : channels.length === 0 ? (
-          <div className="glass rounded-3xl px-6 py-16 text-center"><div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-violet-400/10 text-violet-200"><Youtube size={26}/></div><h2 className="text-xl font-semibold">Add your first channel</h2><p className="mx-auto mt-2 max-w-md text-sm text-slate-400">Paste a public YouTube channel URL or handle above. StudyTube will save its details and recent videos.</p></div>
+          <div className="glass rounded-3xl px-6 py-16 text-center"><div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-2xl bg-violet-400/10 text-violet-200"><Youtube size={26}/></div><h2 className="text-xl font-semibold">Add your first YouTube source</h2><p className="mx-auto mt-2 max-w-md text-sm text-slate-400">Paste a channel URL, playlist URL, or single video URL above. StudyTube will add it to your learning workspace.</p></div>
         ) : (
           <>
             <div className="mb-5 flex flex-wrap items-center gap-3">
