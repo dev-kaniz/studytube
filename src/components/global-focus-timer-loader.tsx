@@ -4,6 +4,10 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 type TimerComponent = typeof import("@/components/global-focus-timer").GlobalFocusTimer;
+type IdleWindow = Window & {
+  requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+  cancelIdleCallback?: (id: number) => void;
+};
 
 export function GlobalFocusTimerLoader() {
   const pathname = usePathname();
@@ -14,6 +18,7 @@ export function GlobalFocusTimerLoader() {
     let active = true;
     let timeoutId: number | undefined;
     let idleId: number | undefined;
+    const idleWindow = window as IdleWindow;
 
     const load = () => {
       void import("@/components/global-focus-timer").then(module => {
@@ -21,15 +26,15 @@ export function GlobalFocusTimerLoader() {
       });
     };
 
-    if ("requestIdleCallback" in window) {
-      idleId = window.requestIdleCallback(load, { timeout: 1800 });
+    if (typeof idleWindow.requestIdleCallback === "function") {
+      idleId = idleWindow.requestIdleCallback(load, { timeout: 1800 });
     } else {
       timeoutId = window.setTimeout(load, 900);
     }
 
     return () => {
       active = false;
-      if (idleId !== undefined && "cancelIdleCallback" in window) window.cancelIdleCallback(idleId);
+      if (idleId !== undefined) idleWindow.cancelIdleCallback?.(idleId);
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
   }, [pathname]);
