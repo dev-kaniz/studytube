@@ -3,6 +3,7 @@ import "./globals.css";
 import { Toaster } from "sonner";
 import { PWAInstallPrompt } from "@/components/pwa-install-prompt";
 import { GlobalFocusTimerLoader } from "@/components/global-focus-timer-loader";
+import { CommandPalette } from "@/components/command-palette";
 
 export const metadata: Metadata = {
   title: "StudyTube — Learn without the noise",
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         {children}
         <PWAInstallPrompt />
         <GlobalFocusTimerLoader />
+        <CommandPalette />
         <Toaster theme="dark" richColors position="top-right" />
       </body>
     </html>
