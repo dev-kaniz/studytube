@@ -15,7 +15,7 @@ const config: Config = {
         panel: "#12121A"
       },
       fontFamily: {
-        sans: ["Inter", "sans-serif"],
+        sans: ["var(--font-noto-sans-bengali)", "Inter", "ui-sans-serif", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "monospace"]
       },
       boxShadow: {
