@@ -44,7 +44,7 @@ export default function FocusStudioPage() {
   const [calcOp, setCalcOp] = useState<string | null>(null);
   const [fresh, setFresh] = useState(false);
   const completedRef = useRef(false);
-  const timerPanelRef = useRef<HTMLElement>(null);
+  const timerPanelRef = useRef<HTMLDivElement>(null);
   const theme = themes[themeIndex] || themes[0];
 
   useEffect(() => {
@@ -198,14 +198,14 @@ export default function FocusStudioPage() {
       </div>
 
       <section className="grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
-        <div ref={timerPanelRef} className="relative mx-auto w-full overflow-hidden rounded-[2rem] border border-white/10 bg-white/[.055] p-5 shadow-2xl backdrop-blur-2xl sm:p-8 [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[100] [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:flex-col [&:fullscreen]:justify-center [&:fullscreen]:overflow-y-auto [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:bg-[#070814] [&:fullscreen]:p-4 sm:[&:fullscreen]:p-8">
+        <div ref={timerPanelRef} className="timer-panel relative mx-auto w-full overflow-hidden rounded-[2rem] border border-white/10 bg-white/[.055] p-5 shadow-2xl backdrop-blur-2xl sm:p-8 [&:fullscreen]:fixed [&:fullscreen]:inset-0 [&:fullscreen]:z-[100] [&:fullscreen]:flex [&:fullscreen]:min-h-screen [&:fullscreen]:w-screen [&:fullscreen]:flex-col [&:fullscreen]:justify-center [&:fullscreen]:overflow-y-auto [&:fullscreen]:rounded-none [&:fullscreen]:border-0 [&:fullscreen]:bg-[#070814] [&:fullscreen]:p-4 sm:[&:fullscreen]:p-8">
           <div className="absolute right-0 top-0 h-56 w-56 rounded-full blur-[90px] opacity-25 animate-pulse" style={{ background: theme.ring }} /><div className="pointer-events-none absolute -left-24 bottom-0 h-64 w-64 rounded-full blur-[100px] opacity-15 animate-pulse" style={{ background: theme.accent, animationDuration: "5s" }}/><div className="pointer-events-none absolute inset-0 opacity-[.035]" style={{ backgroundImage: "radial-gradient(circle at 1px 1px, white 1px, transparent 0)", backgroundSize: "22px 22px" }}/>
-          <div className="relative flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}>STUDYTUBE • DEEP WORK MODE</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">One thing at a time.</h2><p className="mt-1 text-xs text-slate-500">Protect your attention. Make every minute count.</p></div><div className="flex flex-wrap items-center gap-2"><div className="rounded-full border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-300"><Sparkles size={13} className="mr-1 inline"/> {cycles} sessions</div><button onClick={toggleFullscreen} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.06] px-3 py-2.5 text-xs font-bold text-slate-200 transition hover:border-white/25 hover:bg-white/10" aria-label={full ? "Exit Focus Timer fullscreen" : "Focus Timer fullscreen"}>{full ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}<span>{full ? "Exit fullscreen" : "Fullscreen"}</span></button></div></div>
+          <div className="focus-fullscreen-header relative flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}>STUDYTUBE • DEEP WORK MODE</p><h2 className="mt-1 text-xl font-bold sm:text-2xl">One thing at a time.</h2><p className="mt-1 text-xs text-slate-500">Protect your attention. Make every minute count.</p></div><div className="flex flex-wrap items-center gap-2"><div className="rounded-full border border-white/10 bg-black/20 px-3 py-2 text-xs text-slate-300"><Sparkles size={13} className="mr-1 inline"/> {cycles} sessions</div><button onClick={toggleFullscreen} className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[.06] px-3 py-2.5 text-xs font-bold text-slate-200 transition hover:border-white/25 hover:bg-white/10" aria-label={full ? "Exit Focus Timer fullscreen" : "Focus Timer fullscreen"}>{full ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}<span>{full ? "Exit fullscreen" : "Fullscreen"}</span></button></div></div>
           <div className="relative mt-6 flex flex-wrap gap-2">
             {(["focus","short","long"] as const).map(m => <button key={m} onClick={() => chooseMode(m)} className="rounded-xl px-4 py-2.5 text-sm font-semibold transition-all" style={mode === m ? { background: theme.ring, color: "#fff", boxShadow: "0 8px 28px " + theme.glow } : { background: "rgba(255,255,255,.055)", color: "#a1a1aa" }}>{modeNames[m]}</button>)}
             <button onClick={() => setCustomMinutes(Math.round(duration / 60))} className="rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-300 hover:bg-white/10">Custom</button>
           </div>
-          <div className="relative mx-auto my-7 grid w-full max-w-[350px] place-items-center">
+          <div className="focus-timer-dial relative mx-auto my-7 grid w-full max-w-[350px] place-items-center">
             <div className="absolute inset-0 rounded-full blur-3xl opacity-25 animate-pulse" style={{ background: theme.ring }}/>
             <div className="relative grid aspect-square w-full place-items-center">
               <svg viewBox="0 0 300 300" className="absolute inset-0 h-full w-full -rotate-90">
@@ -216,12 +216,12 @@ export default function FocusStudioPage() {
                 <circle cx="150" cy="150" r="91" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="9"/>
                 <circle cx="150" cy="150" r="91" fill="none" stroke="url(#focusSecondGradient)" strokeWidth="9" strokeLinecap="round" strokeDasharray={String(2*Math.PI*91)} strokeDashoffset={String(2*Math.PI*91*(1-(remaining%60)/60))} className="transition-all duration-200"/>
               </svg>
-              <div className="relative text-center"><div className="mb-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}><span className={"h-2 w-2 rounded-full " + (running ? "animate-pulse" : "")} style={{ background: theme.accent }}/>{running ? "In the zone" : modeNames[mode]}</div><p className="font-mono text-6xl font-black tracking-tight tabular-nums sm:text-7xl">{fmt(remaining)}</p><p className="mt-2 text-xs text-slate-500">{Math.floor(progress)}% completed · {Math.ceil(remaining / 60)} min left</p><div className="mt-3 flex justify-center gap-4 text-[10px] font-bold uppercase tracking-widest"><span style={{color:theme.ring}}>● Minutes</span><span className="text-cyan-300">● Seconds</span></div></div>
+              <div className="relative text-center"><div className="mb-2 flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-[.22em]" style={{ color: theme.accent }}><span className={"h-2 w-2 rounded-full " + (running ? "animate-pulse" : "")} style={{ background: theme.accent }}/>{running ? "In the zone" : modeNames[mode]}</div><p className="focus-timer-digits font-mono text-6xl font-black tracking-tight tabular-nums sm:text-7xl">{fmt(remaining)}</p><p className="mt-2 text-xs text-slate-500">{Math.floor(progress)}% completed · {Math.ceil(remaining / 60)} min left</p><div className="mt-3 flex justify-center gap-4 text-[10px] font-bold uppercase tracking-widest"><span style={{color:theme.ring}}>● Minutes</span><span className="text-cyan-300">● Seconds</span></div></div>
             </div>
           </div>
           <div className="relative flex flex-wrap items-center justify-center gap-3"><button onClick={toggleTimer} className="inline-flex min-w-40 items-center justify-center gap-2 rounded-2xl px-7 py-4 text-sm font-extrabold text-white transition hover:scale-[1.03] active:scale-95" style={{ background: theme.ring, boxShadow: "0 10px 32px " + theme.glow }}>{running ? <Pause size={18} fill="currentColor"/> : <Play size={18} fill="currentColor"/>}{running ? "Pause session" : "Start session"}</button><button onClick={resetTimer} className="rounded-2xl border border-white/10 bg-white/[.06] p-4 text-slate-300 transition hover:bg-white/10" title="Reset timer"><RotateCcw size={19}/></button></div>
           <div className="relative mt-5 flex flex-wrap items-center justify-center gap-2"><span className="mr-1 text-xs text-slate-500">Adjust:</span><button onClick={() => adjustTime(-60)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs hover:bg-white/10">− 1 min</button><button onClick={() => adjustTime(60)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs hover:bg-white/10">+ 1 min</button><button onClick={() => adjustTime(10)} className="rounded-lg border border-white/10 px-3 py-1.5 text-xs hover:bg-white/10">+ 10 sec</button></div>
-          <div className="relative mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-xs text-slate-500"><span className="inline-flex items-center gap-2"><Timer size={14}/> Timer auto-saves</span><span>Keep going, you're doing great ✦</span></div>
+          <div className="focus-fullscreen-footer relative mt-6 flex items-center justify-between border-t border-white/10 pt-4 text-xs text-slate-500"><span className="inline-flex items-center gap-2"><Timer size={14}/> Timer auto-saves</span><span>Keep going, you're doing great ✦</span></div>
         </div>
 
         <div className="grid gap-5">
@@ -256,5 +256,52 @@ export default function FocusStudioPage() {
       </div>
       <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 pb-4 text-xs text-slate-600"><span className="inline-flex items-center gap-2"><Sparkles size={13}/> Built for focused learning</span><span>Timer, theme, tasks and flashcards auto-save on this device.</span></footer>
     </div>
+
+      <style jsx>{`
+        .timer-panel:fullscreen {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: clamp(12px, 2.2vh, 28px);
+          padding: clamp(18px, 4vw, 56px);
+          overflow: auto;
+          background:
+            radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--focus-accent) 18%, transparent), transparent 52%),
+            #070814;
+        }
+        .timer-panel:fullscreen .focus-fullscreen-header,
+        .timer-panel:fullscreen .focus-fullscreen-footer { display: none; }
+        .timer-panel:fullscreen > .focus-timer-dial {
+          width: min( min(72vw, 68vh), 620px );
+          max-width: 620px;
+          margin: 0 auto;
+          flex: 0 0 auto;
+        }
+        .timer-panel:fullscreen .focus-timer-digits {
+          font-size: clamp(5rem, 15vw, 11rem);
+          line-height: 1;
+          letter-spacing: -.065em;
+          text-shadow: 0 0 36px var(--focus-glow);
+        }
+        .timer-panel:fullscreen .focus-timer-dial .text-xs { font-size: clamp(13px, 1.5vw, 19px); }
+        .timer-panel:fullscreen .focus-timer-dial .text-\\[10px\\] { font-size: 12px; }
+        .timer-panel:fullscreen > .relative.mt-6 { justify-content: center; }
+        .timer-panel:fullscreen > .relative.mt-6 button {
+          padding: 14px 24px;
+          font-size: clamp(14px, 1.2vw, 18px);
+          border-radius: 16px;
+        }
+        .timer-panel:fullscreen > .relative.flex.items-center.justify-center button {
+          min-height: 64px;
+          font-size: 17px;
+        }
+        .timer-panel:fullscreen > .relative.mt-5 button { font-size: 15px; padding: 10px 18px; }
+        @media (max-height: 650px) {
+          .timer-panel:fullscreen { gap: 8px; padding: 12px; }
+          .timer-panel:fullscreen > .focus-timer-dial { width: min(58vh, 440px); }
+          .timer-panel:fullscreen .focus-timer-digits { font-size: clamp(4rem, 12vh, 7rem); }
+        }
+      `}</style>
   </main>;
 }
