@@ -92,6 +92,7 @@ export default function ChannelExplorerPage() {
     if (!channelId) {
       setVideos([]);
       setPlaylists([]);
+      setNextPageToken(null);
       return;
     }
     const supabase = createClient();
@@ -104,15 +105,22 @@ export default function ChannelExplorerPage() {
     setVideos(videoResult.data ?? []);
     setPlaylists((playlistResult.data ?? []).filter(playlist => Boolean(playlist.youtube_playlist_id)) as PlaylistRow[]);
     if (primePagination) {
+      const storageKey = "studytube-channel-page-" + channelId;
       try {
-        const pageResponse = await fetch("/api/youtube/channel-videos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ channelId, pageToken: "" })
-        });
-        const pagePayload = await pageResponse.json() as { error?: string; nextPageToken?: string | null };
-        if (pageResponse.ok) setNextPageToken(pagePayload.nextPageToken ?? null);
-        else setNextPageToken(null);
+        const savedToken = localStorage.getItem(storageKey);
+        if (savedToken) {
+          setNextPageToken(savedToken);
+        } else {
+          const pageResponse = await fetch("/api/youtube/channel-videos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ channelId, pageToken: "" })
+          });
+          const pagePayload = await pageResponse.json() as { error?: string; nextPageToken?: string | null };
+          const token = pageResponse.ok ? pagePayload.nextPageToken ?? null : null;
+          setNextPageToken(token);
+          if (token) localStorage.setItem(storageKey, token);
+        }
       } catch {
         setNextPageToken(null);
       }
@@ -201,7 +209,11 @@ export default function ChannelExplorerPage() {
       });
       const payload = await response.json() as { error?: string; syncedVideos?: number; nextPageToken?: string | null };
       if (!response.ok) throw new Error(payload.error ?? "Could not load more videos.");
-      setNextPageToken(payload.nextPageToken ?? null);
+      const nextToken = payload.nextPageToken ?? null;
+      setNextPageToken(nextToken);
+      const storageKey = "studytube-channel-page-" + selectedId;
+      if (nextToken) localStorage.setItem(storageKey, nextToken);
+      else localStorage.removeItem(storageKey);
       await loadContent(selectedId, false);
       toast.success((payload.syncedVideos ?? 0) + " more videos loaded");
     } catch (error) {
