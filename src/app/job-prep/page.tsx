@@ -117,10 +117,10 @@ export default function JobPrepPage() {
       if(questionRes.error) throw questionRes.error;
       if(resourceRes.error) throw resourceRes.error;
       if(attemptRes.error) throw attemptRes.error;
-      if(bookmarkRes.error) throw bookmarkRes.error;
-      if(examRes.error) throw examRes.error;
-      if(registrationRes.error) throw registrationRes.error;
-      if(leaderRes.error) throw leaderRes.error;
+      if(bookmarkRes.error) console.warn("Job Prep bookmarks unavailable:",bookmarkRes.error.message);
+      if(examRes.error) console.warn("Live exams unavailable:",examRes.error.message);
+      if(registrationRes.error) console.warn("Exam registrations unavailable:",registrationRes.error.message);
+      if(leaderRes.error) console.warn("Leaderboard unavailable:",leaderRes.error.message);
       setQuestions((questionRes.data??[]) as Question[]);
       setResources((resourceRes.data??[]) as Resource[]);
       setAttempts((attemptRes.data??[]) as Attempt[]);
