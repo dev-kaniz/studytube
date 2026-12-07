@@ -1,0 +1,1 @@
+create policy "Admins view learner profiles" on public.profiles for select to authenticated using (public.is_job_admin());
